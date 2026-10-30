@@ -26,9 +26,12 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
+import cv2
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from api.pipeline import UnsupportedFile, analyse, available_languages, decode_upload  # noqa: E402
+from api.pipeline import (ROTATIONS, UnsupportedFile, _osd_rotation, analyse,  # noqa: E402
+                          available_languages, decode_upload)
 from ocr_engines.tesseract_engine import tokens_to_text  # noqa: E402
 from scripts.dataset import DATA, read_manifest  # noqa: E402
 from scripts.metrics import (FieldResult, cer_wer, expected_calibration_error,  # noqa: E402
@@ -50,9 +53,27 @@ def tesseract_lang(manifest_language: str, installed: List[str]) -> str:
 
 
 def run_one(img, engine: str, mode: str, lang: str, doc_id: str):
-    """One image through the full pipeline; keeps the tokens for CER/WER (Tesseract's for fusion)."""
-    out, _, tokens = analyse(img, doc_id, lang=lang, use_preprocessing=(mode == "pre"), engine=engine)
-    return out, tokens, out.processing_ms or 0
+    """One image through the full pipeline; keeps the tokens for CER/WER (Tesseract's for fusion).
+
+    Uses the same orientation fallback as the API (api/pipeline.py run_any_orientation): a page that
+    is not recognised is turned upright and read again, so a sideways photo is scored the way the API
+    actually processes it. Normal photos run exactly once; re-reading time is added to the latency."""
+    kw = dict(lang=lang, use_preprocessing=(mode == "pre"), engine=engine)
+    out, _, tokens = analyse(img, doc_id, **kw)
+    ms = out.processing_ms or 0
+    if out.document_type == "unknown":
+        osd = _osd_rotation(img)
+        best = None
+        for a in ([osd] if osd else [90, 270, 180]):
+            o, _, t = analyse(cv2.rotate(img, ROTATIONS[a]), doc_id, **kw)
+            ms += o.processing_ms or 0
+            if o.document_type != "unknown":
+                key = (len(o.extracted_fields), o.overall_confidence)
+                if best is None or key > best[0]:
+                    best = (key, o, t)
+        if best:
+            out, tokens = best[1], best[2]
+    return out, tokens, ms
 
 
 def summarise(results: List[FieldResult], images: List[dict]) -> dict:
