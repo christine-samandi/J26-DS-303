@@ -33,6 +33,7 @@ llm = [
 demo = [
     "streamlit>=1.40",
     "pandas>=2.0",
+    "cloudpickle>=3.0",  # saved demo personas
 ]
 
 [tool.setuptools.packages.find]

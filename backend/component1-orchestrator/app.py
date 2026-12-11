@@ -9,6 +9,8 @@ the user confirms amount and date, answers, and presses Recalculate.
 import hashlib
 import html
 import os
+import pathlib
+import pickle
 import random
 import re
 import sys
@@ -363,7 +365,19 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+PERSONA_DIR = pathlib.Path(__file__).parent / "personas"  # saved demo runs
+
 with st.sidebar:
+    saved = sorted(p.stem for p in PERSONA_DIR.glob("*.pkl"))
+    if saved:
+        st.header("Saved personas")
+        pick = st.selectbox("Persona", ["-", *saved])
+        if pick != "-" and st.button("Show saved result", type="primary"):
+            loaded = pickle.loads((PERSONA_DIR / f"{pick}.pkl").read_bytes())
+            st.session_state["view"] = loaded
+            st.session_state["last_documents"] = loaded["result"].documents
+            st.session_state["persona"] = pick
+            st.rerun()
     st.header("Input")
     mode = st.radio("Source", ["Type amounts", "Mock payslip", "Upload documents (live C2 OCR)"])
     env_now = load_env()
@@ -524,6 +538,7 @@ if go or recalc:
             st.exception(e)
             st.stop()
     st.session_state["last_documents"] = result.documents
+    st.session_state.pop("persona", None)
     st.session_state["view"] = dict(
         result=result, request=request, ocr=ocr, c2=c2, names=names, token=token, docs=docs,
         retrieval=retrieval, assurance=assurance, llm=llm, demo_tamper=demo_tamper,
@@ -546,6 +561,22 @@ retrieval, assurance, llm, demo_tamper = (
     view[k] for k in ("retrieval", "assurance", "llm", "demo_tamper")
 )
 show_boxes, live_c3, c3_url = (view[k] for k in ("show_boxes", "live_c3", "c3_url"))
+
+if st.session_state.get("persona"):
+    st.caption(f"Saved result: **{st.session_state['persona']}** (not re-run)")
+with st.sidebar.expander("Save this result as a persona"):
+    slug = st.text_input("Name, e.g. 1-kasun-salary-apit", key="persona_slug").strip()
+    if st.button("Save persona") and slug:
+        try:
+            import cloudpickle  # also saves classes defined in app.py
+
+            data = cloudpickle.dumps(view)
+        except Exception as e:
+            st.error(f"Can't save this run: {e}")
+        else:
+            PERSONA_DIR.mkdir(exist_ok=True)
+            (PERSONA_DIR / f"{slug}.pkl").write_bytes(data)
+            st.success(f"Saved {slug}")
 
 if (go or recalc) and live_c3 and result.rules is not None:  # per run, for law-change check
     try:
