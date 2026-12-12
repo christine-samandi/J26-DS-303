@@ -45,6 +45,7 @@ from j26_contracts.retrieval import (
     Source,
     Validity,
 )
+from knowledge_graph import capital_allowances as allowances
 from knowledge_graph.provisions import PROVISIONS
 from knowledge_graph.reliefs import RELIEFS
 from retrieval_api.lexical import LexicalIndex, tokens
@@ -66,6 +67,7 @@ KEYWORDS = {  # words that name a rule directly
 } | {key: list(r.keywords) for key, r in RELIEFS.items()} | {
     key: list(p.keywords) for key, p in PROVISIONS.items()
 }  # fmt: skip
+CLASSES = {allowances.rule_key(cls): list(words) for cls, words in allowances.KEYWORDS.items()}
 GENERIC_RELIEF = ["relief", "allowance", "deduction", "qualifying payment"]  # any relief
 DEFAULT_RELIEF = "personal_relief"  # what a bare "relief" means first: everyone gets it
 RATE_TYPES = {"tax_slab": {"tax_slab", "tax_rate"}}  # a slab rule also answers "tax_rate"
@@ -220,7 +222,7 @@ NOT_INDIVIDUALS = {"company", "partnership", "trust", "charitable_institution"}
 # "I work for a US company": the company is who pays the individual, not who is taxed
 WORKS_FOR = re.compile(
     r"\b(?:work\w*|employ\w*|job|freelanc\w*|contract\w*|paid|consult\w*)\b[^.?!]{0,30}?"
-    r"\b(?:for|at|with|by|from)\s+(?:a|an|the)\s+(?:[\w.&-]+\s+){0,2}?compan(?:y|ies)\b"
+    r"\b(?:for|at|with|by|from|in)\s+(?:a|an|the)\s+(?:[\w.&-]+\s+){0,2}?compan(?:y|ies)\b"
 )
 
 
@@ -247,7 +249,7 @@ def _rule_matches(req: RetrievalRequest, data: GraphData) -> dict[str, Match]:
 
     text = req.query_text.lower()
     stems = " ".join(tokens(text))
-    matches, named = {}, set()
+    matches, named, every_class = {}, set(), set()
     for key, rule in keys.items():
         hood = data.neighbourhood.get(key, {"direct": set(), "near": set()})
         best = Match(0.0, 0.0, 0.0, None)
@@ -257,6 +259,16 @@ def _rule_matches(req: RetrievalRequest, data: GraphData) -> dict[str, Match]:
             if cov * weight > best.relevance:
                 best = Match(cov * weight, cov, weight, cid)
         hits = [k for k in KEYWORDS.get(key, []) if _says(k, text, stems)]
+        if key in CLASSES:  # capital allowance for one asset class: its asset and its cost
+            costs = any(_says(k, text, stems) for k in allowances.ASSET_COST)
+            hits = [k for k in CLASSES[key] if _says(k, text, stems)] if costs else []
+            if not hits and any(_says(k, text, stems) for k in allowances.GENERIC):
+                best.relevance = max(best.relevance, 0.65)  # "capital allowance rates": every class
+                best.graph_match = best.graph_match or 0.6
+                matches[key] = best
+                named.add(key)
+                every_class.add(key)
+                continue
         if hits:  # a phrase ("personal relief") names the rule more surely than one word
             named.add(key)
             best.relevance = max(best.relevance, 0.9 if any(" " in k for k in hits) else 0.8)
@@ -266,12 +278,19 @@ def _rule_matches(req: RetrievalRequest, data: GraphData) -> dict[str, Match]:
             best.graph_match = best.graph_match or 0.6
         elif rule["rule_type"] == "relief":  # a relief only when the question asks about one:
             continue  # "tax on lottery winnings" shares words with relief text, but is not one
-        elif key in PROVISIONS:  # likewise a credit or withholding rule: s.84 lists lottery
-            continue  # winnings and "income tax" is in every section, but neither asks about it
+        elif key in PROVISIONS or key in CLASSES:  # likewise a credit or withholding rule: s.84
+            continue  # lists lottery winnings and "income tax" is in every section
         if best.relevance >= MIN_RELEVANCE:
             matches[key] = best
+    if named - set(CLASSES) - {"capital_allowances"}:  # "repairs to my shop building": the
+        named -= set(CLASSES)  # repairs rule; the building is what was repaired, not bought
     if named:  # "relief for solar panels": the solar relief, not every relief
         matches = {k: m for k, m in matches.items() if k in named}
+    if (set(matches) & set(CLASSES)) - every_class:  # "a van": that class, not every class
+        matches = {k: m for k, m in matches.items() if k not in every_class}
+    general = matches.get("capital_allowances", Match(0, 0, 0, None)).relevance
+    for key in (set(matches) & set(CLASSES)) - every_class:  # the class's rate before s.16
+        matches[key].relevance = max(matches[key].relevance, general + 0.01)
     return matches
 
 

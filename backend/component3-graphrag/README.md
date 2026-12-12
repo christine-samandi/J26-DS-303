@@ -29,7 +29,7 @@ The models also enforce rules JSON Schema cannot express:
 | Data acquisition + PDF parsing | `data_collection/` | ✅ Phase 1 (full Act series: 2017 Act + 6 amendments; parser tuned on the real PDFs: 379/379 sections, all 6 schedules) |
 | Ground truth | `ground_truth/` | ✅ rule versions (personal relief V1–V4, tax bands B1–B4, all verified; the six other Fifth Schedule reliefs in `relief_versions.csv`, to be verified); entity answer key (10 core chunks, 246 entities) |
 | Entity extraction (spaCy + regex) | `entity_recognition/` | ✅ Phase 2: 1,324 chunks, 10 entity types; blind P 0.97 / R 1.00, adjudicated P = R = 0.996 (10 core chunks) |
-| Knowledge graph + versioning (Neo4j) | `knowledge_graph/` | ✅ Phase 3: rule versions rebuilt from the Acts (29/29 exact: personal relief, tax bands, Fifth Schedule para 2(b)–(g) through the general relief engine; the PAYE/APIT credit, rent withholding and business deductions through provision rules); graph builder |
+| Knowledge graph + versioning (Neo4j) | `knowledge_graph/` | ✅ Phase 3: rule versions rebuilt from the Acts (35/35 exact: personal relief, tax bands, Fifth Schedule para 2(b)–(g) through the general relief engine; the PAYE/APIT credit, rent withholding and business deductions through provision rules; capital allowance rates for each asset class); graph builder |
 | Vector store (ChromaDB) | `vector_store/` | ⏳ next (TF-IDF term coverage used for now) |
 | Indexing cost vs LLM extraction | `evaluation/indexing_cost.py` | ✅ whole pipeline timed on all 7 Acts (~3 s, 0 tokens, deterministic); LLM baseline (Gemini) scored on the same gold chunks |
 | GraphRAG retrieval | `retrieval_api/` | ✅ Phase 4: text + graph neighbourhood + date filter, contract output, confidence (`C3_MODE=graphrag`) |
@@ -154,9 +154,26 @@ Business and self-employment deductions (`rule_type: "deduction"`, for `business
 | | V2 | s.16(3A), Act No. 45 of 2022 | total allowances can never exceed cost | 2022-04-01 .. now |
 
 These are conditions, not amounts: `values` is empty except for the cash rule, whose limit is
-in `values.amount` with `period: "one_off"`. The capital allowance rates for each asset class
-(Fourth Schedule) are not yet modelled; they need a per-class value in the shared contract.
-Ask with `rule_types=["deduction"]` and `top_k` up to 20 to get them all.
+in `values.amount` with `period: "one_off"`.
+
+Capital allowance rates (`knowledge_graph/capital_allowances.py`), one rule per asset class,
+`rule_type: "deduction"` with the yearly rate in `values.rate_percent` (straight-line: 100 /
+years). The classes and years are read from the Fourth Schedule (paragraphs 1(1) and 2(3)); a
+class added by a later Act starts on the date its Table 'A' gives.
+
+| Rule key | Assets | Years | Rate a year | In force |
+|---|---|---|---|---|
+| `capital_allowance_class_1` | computers and data handling equipment | 5 | 20% | 2018-04-01 .. now |
+| `capital_allowance_class_2` | buses, goods vehicles, construction equipment, trucks, trailers, plant and machinery used in manufacturing | 5 | 20% | 2018-04-01 .. now |
+| `capital_allowance_class_3` | any other depreciable asset (furniture, office equipment, vessels, aircraft, ...) | 5 | 20% | 2018-04-01 .. now |
+| `capital_allowance_class_4` | buildings and structures | 20 | 5% | 2018-04-01 .. now |
+| `capital_allowance_class_5` | intangible assets (not goodwill) | useful life, or 20 if indefinite | none (`values` empty) | 2018-04-01 .. now |
+| `capital_allowance_class_6` | milking machines for local liquid milk products (Act No. 10 of 2021) | 2 | 50% | 2021-04-01 .. now |
+
+A class is returned for a text question when the question names its asset ("van", "laptop",
+"building") together with its cost ("bought", "claim", "depreciation"); "capital allowance"
+alone returns every class. Ask with `rule_types=["deduction"]` and `top_k` up to 20 to get every
+deduction.
 
 A withdrawn relief has status `outdated`; asked about on a date it is not in force, the API
 returns no result and the warning `NO_RULE_IN_FORCE_ON_DATE` (with `include_history`, the

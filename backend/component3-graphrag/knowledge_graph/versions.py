@@ -34,6 +34,8 @@ from pathlib import Path
 
 from entity_recognition.chunking import Chunk, load_chunks
 from entity_recognition.extract import extract_entities, normalise_date, words_to_number
+from knowledge_graph.capital_allowances import CLASS_TITLES, AssetClass, asset_classes
+from knowledge_graph.capital_allowances import rule_key as allowance_key
 from knowledge_graph.provisions import (
     PROVISIONS,
     credit_chunk_ids,
@@ -88,6 +90,16 @@ RULES |= {
     key: RuleSpec(key, p.rule_type, p.title, p.id_prefix, p.provision, p.taxpayer_categories,
                   p.income_types, "", p.credit)
     for key, p in PROVISIONS.items()
+}  # fmt: skip
+
+# capital allowances by asset class (Fourth Schedule), read by knowledge_graph.capital_allowances
+RULES |= {
+    allowance_key(cls): RuleSpec(
+        allowance_key(cls), "deduction", f"Capital allowance, Class {cls}: {title}",
+        f"RULE-CAPITAL_ALLOWANCE_CLASS_{cls}", "Fourth Schedule, paragraphs 1 and 2",
+        ("resident_individual", "non_resident_individual"), ("business", "investment"),
+        "", "s.16 and the Fourth Schedule, paragraph 2(3) (straight-line)")
+    for cls, title in CLASS_TITLES.items()
 }  # fmt: skip
 
 Band = tuple[int, int | None, float]  # (lower, upper or None, rate %)
@@ -433,7 +445,23 @@ def build_versions(chunks: list[Chunk]) -> dict[str, list[Version]]:
         extra = credit_ids if spec.value_kind in ("credit", "withholding") else []
         extra = extra + section_chunk_ids(chunks, spec.evidence_sections)
         out[key] = provision_versions(key, readings, order, start, extra)
+    for a in asset_classes(chunks, certified):
+        out[allowance_key(a.cls)] = [allowance_version(a, start)]
     return out
+
+
+def allowance_version(a: AssetClass, start_of_law: date) -> Version:
+    """One version per class: no Act has changed a class's years since it was added."""
+    key = allowance_key(a.cls)
+    return Version(
+        rule_id=f"{RULES[key].id_prefix}-V1", rule_key=key, version=1, value=a.rate,
+        valid_from=max(a.start or start_of_law, start_of_law), valid_to=None, status="active",
+        source_document_id=a.document_id, source_chunk_id=a.chunk_id,
+        matched_text=f"Class {a.cls}: {a.description}; number of years: {a.years_text}",
+        evidence_chunk_ids=list(a.evidence),
+        value_kind="rate" if a.rate else "condition", summary=a.summary,
+        provision_ref="Fourth Schedule para 2(3)",
+    )  # fmt: skip
 
 
 def provision_versions(key: str, readings: list, order: dict[str, int], start_of_law: date,

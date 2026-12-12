@@ -419,7 +419,7 @@ def operation_date(chunks: list[Chunk], document_id: str, act_section: str | Non
         return None
     whole = " ".join(c.text for c in chunks if c.document_id == document_id)
     sec, prin = re.escape(act_section), re.escape(principal_section)
-    row = rf"(?<![\d(.]){sec}(?:\(\d+\))*(?:\s+and\s+\(\d+\))?\s*\|\s*{prin}\b[^|]*?\|\s*"
+    row = rf"(?<![\d(.]){sec}(?:\([\da-z]+\))*(?:\s+and\s+\(\d+\))?\s*\|\s*{prin}\b[^|]*?\|\s*"
     m = re.search(row + r"(\d{2})\.(\d{2})\.(\d{4})", whole)
     if m:
         return date(int(m[3]), int(m[2]), int(m[1]))
@@ -429,7 +429,7 @@ def operation_date(chunks: list[Chunk], document_id: str, act_section: str | Non
             continue
         b = whole.find("Table ‘", a + 10)
         table = whole[a : b if b > 0 else len(whole)]
-        if not re.search(rf"(?<![\d(.]){sec}(?:\(\d+\))*\s*\|\s*{prin}\b", table):
+        if not re.search(rf"(?<![\d(.]){sec}(?:\([\da-z]+\))*\s*\|\s*{prin}\b", table):
             continue
         deemed = re.search(
             rf"Table\s+‘{name}’[^.]*?deemed\s+to\s+have\s+come\s+into\s+operation\s+on\s+"

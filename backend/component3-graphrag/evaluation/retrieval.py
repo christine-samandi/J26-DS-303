@@ -175,6 +175,10 @@ def provision_chunks(g: GoldVersion, chunks: list[dict]) -> set[str]:
         }
     m = re.match(r"(\w+)\s+Schedule\s+para\s+(\d+)", g.provision, re.I)
     schedule = f"{m[1].upper()} SCHEDULE"
+    if g.document_id != "DOC-IRA-2017" and g.principal_numbering:  # an Act amending the Schedule
+        note = f"amendment of the {m[1]} schedule".lower()
+        return {c["chunk_id"] for c in chunks if c["document_id"] == g.document_id
+                and note in (c.get("marginal_note") or "").lower()}  # fmt: skip
     return {
         c["chunk_id"]
         for c in chunks
