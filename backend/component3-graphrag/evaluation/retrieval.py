@@ -58,6 +58,7 @@ class GoldVersion:
     provision: str
     kind: str = "amount"  # amount | cap | rate | bands | credit | withholding
     threshold: int | None = None  # withholding: applies above this amount a month
+    principal_numbering: bool = False  # provision names the 2017 Act's section, not the Act's
 
 
 @dataclass
@@ -128,7 +129,8 @@ def gold_versions(gt_dir: Path) -> list[GoldVersion]:
                     float(r["rate_percent"]) if r["rate_percent"] else None,
                     _d(r["valid_from"]), _d(r["valid_to"]), r["source_document_id"],
                     r["source_provision"], r["value_kind"],
-                    int(r["threshold_lkr_per_month"]) if r["threshold_lkr_per_month"] else None)
+                    int(r["threshold_lkr_per_month"]) if r["threshold_lkr_per_month"] else None,
+                    principal_numbering=True)
         for r in (_rows(gt_dir / "provision_versions.csv")
                   if (gt_dir / "provision_versions.csv").exists() else [])
     ]  # fmt: skip
@@ -161,7 +163,7 @@ def provision_chunks(g: GoldVersion, chunks: list[dict]) -> set[str]:
     if m:
         found = {c["chunk_id"] for c in chunks
                  if c["document_id"] == g.document_id and c.get("section") == m[1]}  # fmt: skip
-        if found or g.document_id == "DOC-IRA-2017":
+        if g.document_id == "DOC-IRA-2017" or (found and not g.principal_numbering):
             return found
         # a 2017 section ("s.83A(1A)") stated by an amending Act: the sections of that Act that
         # insert or amend it, found by their margin note
@@ -196,6 +198,11 @@ def _rank_metrics(o: Outcome, right: set[str], other: set[str]) -> None:
 def _same_value(result, gold: GoldVersion) -> bool:
     if gold.kind == "credit":  # no fixed amount: the user's document gives it
         return result.values is None
+    if gold.kind == "condition":  # what may be deducted; a threshold where the Act sets one
+        if gold.threshold is None:
+            return result.values is None
+        return (result.values is not None and result.values.amount is not None
+                and result.values.amount.amount == gold.threshold)  # fmt: skip
     if gold.kind == "withholding":
         if gold.value is None:  # rate set by the Commissioner-General
             return result.values is None

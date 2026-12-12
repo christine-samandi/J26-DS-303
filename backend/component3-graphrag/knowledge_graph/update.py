@@ -68,6 +68,8 @@ class Change:
 def _value(v: dict) -> str:
     if v.get("value_kind") == "credit":  # no fixed amount: what was deducted is credited
         return "credit"
+    if v.get("value_kind") == "condition":
+        return f"condition (Rs. {int(v['threshold']):,})" if v.get("threshold") else "condition"
     if v.get("value_kind") == "withholding":
         if v.get("rate_percent") is None:
             return "rate set by the CGIR"
@@ -132,6 +134,8 @@ def version_changes(before: list[dict], after: dict[str, list[Version]]) -> list
 def _money(v: Version) -> str:
     if v.value_kind == "credit":
         return "a credit for the tax deducted"
+    if v.value_kind == "condition":
+        return f"Rs. {v.threshold:,} limit" if v.threshold else "new conditions"
     if v.value_kind == "withholding":
         if v.value is None:
             return "tax deducted at a rate set by the Commissioner-General"

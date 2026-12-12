@@ -129,6 +129,7 @@ def from_neo4j(driver) -> GraphData:
             "rate_percent": None,
             "value_kind": None,
             "threshold": None,
+            "threshold_period": None,
             "summary": None,
             "provision_ref": None,
         } | {k: _native(x) for k, x in r["v"].items()}
@@ -304,6 +305,11 @@ def _kind(v: dict) -> str:
 def _values(v: dict) -> RuleValues | None:
     if _kind(v) == "credit":  # the amount is what was deducted: on the user's document
         return None
+    if _kind(v) == "condition":  # what may be deducted; a threshold where the Act sets one
+        if not v.get("threshold"):
+            return None
+        period = v.get("threshold_period") or "one_off"
+        return RuleValues(amount=Money(amount=v["threshold"], currency="LKR", period=period))
     if _kind(v) == "withholding":
         if v.get("rate_percent") is None:  # rate set by the Commissioner-General
             return None

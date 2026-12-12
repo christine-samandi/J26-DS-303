@@ -9,7 +9,7 @@ reproduce.
 | `personal_relief_versions.csv` | Personal relief, individuals (Fifth Schedule para 2(a)) | V1–V4 |
 | `individual_tax_bands.csv` | Progressive income tax rates, individuals (First Schedule para 1) | B1–B4 |
 | `relief_versions.csv` | The other Fifth Schedule para 2 reliefs (2(b)–(g)) | one each |
-| `provision_versions.csv` | Credit for PAYE/APIT (s.83, 83A, 89) and tax deducted from rent (s.84, 84A, First Schedule para 10) | V1–V3 each |
+| `provision_versions.csv` | Credit for PAYE/APIT (s.83, 83A, 89) and tax deducted from rent (s.84, 84A, First Schedule para 10); business deductions (s.10, 11, 14, 15A, 16, 19) | V1–V3 each |
 
 Compiled 2026-10-11 from the official Acts (documents.gov.lk, ird.gov.lk). Every row names its
 source document (same IDs as `data_collection/corpus_sources.json`) and provision.
@@ -29,7 +29,9 @@ source document (same IDs as `data_collection/corpus_sources.json`) and provisio
 
 ## Verification
 
-All rows are verified against the official Act PDFs (`verified` = `yes`). B1 was checked by
+All rows except `provision_versions.csv` are verified against the official Act PDFs
+(`verified` = `yes`). The provision rows are `pending` until checked by hand against the Acts
+(each row's `notes` names the section of the amending Act to look at). B1 was checked by
 hand on 2026-10-12 against the First Schedule, paragraph 1(1) of the 2017 Act (PDF page 212,
 printed page 200): bands of Rs. 600,000 at 4, 8, 12, 16, 20 and 24 %, with fixed amounts
 Rs. 24,000 / 72,000 / 144,000 / 240,000 / 360,000, which `tests/test_ground_truth.py`

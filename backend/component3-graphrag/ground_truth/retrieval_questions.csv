@@ -47,3 +47,12 @@ P05,What tax is deducted from the rent paid to me in 2025?,2025-06-01,rent_withh
 P06,Withholding tax on rent in 2019,2019-06-01,rent_withholding,s.84(1) V1 period (10%)
 P07,Is advance income tax deducted from rent in 2021?,2021-06-01,rent_withholding,s.84A(1) V2 period (only on the landlord's request)
 N09,Was APIT deducted from my salary in February 2020?,2020-02-15,none,gap: PAYE ended 31 December 2019 and APIT started 1 April 2020
+B01,I am self-employed. Which business expenses can I deduct?,2025-06-01,business_expenses,s.11(1) V1 period
+B02,Can I deduct a cash payment of Rs. 600000 for my business in 2025?,2025-06-01,large_cash_payments,s.10(2A) V1 period (from 8 May 2023)
+B03,How much can I deduct for repairs to my shop building in 2020?,2020-06-01,repairs_and_improvements,s.14(2) V1 period (repair or improvement capped)
+B04,Can I deduct improvements to my shop in 2025?,2025-06-01,repairs_and_improvements,s.14(4) V3 period (zero written down value spread)
+B05,Are advertising costs deductible in 2024?,2024-06-01,marketing_expenses,s.15A(1) V1 period
+B06,Can I carry forward a business loss?,2025-06-01,business_losses,s.19(1) V1 period
+B07,Depreciation on my business van in 2021,2021-06-01,capital_allowances,s.16(1) V1 period (before the 2022 cost cap)
+N10,Are advertising costs deductible in 2020?,2020-06-01,none,s.15A starts on 1 April 2021: not yet in force
+N11,Can I deduct a cash payment of Rs. 600000 for my business in 2022?,2022-06-01,none,s.10(2A) starts on 8 May 2023: not yet in force

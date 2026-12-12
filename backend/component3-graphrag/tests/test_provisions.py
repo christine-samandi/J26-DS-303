@@ -255,3 +255,132 @@ def test_withholding_rules_need_to_be_asked_for(data):
         assert not {r.rule_key for r in out.results} & set(PROVISIONS), question
     by_type = _ask(data, day="2025-06-01", rule_types=["other"])
     assert [r.rule_id for r in by_type.results] == ["RULE-EMPLOYMENT_WITHHOLDING_CREDIT-V3"]
+
+
+# Business deductions: a limit replaced by later Acts, a subsection deemed in force from a date
+# in the Act's Table 'A', and a rule that only exists from the day an Act was certified.
+A2026 = "DOC-IRA-AMEND-11-2026"
+S14 = "Amendment of section 14 of the principal enactment"
+BUSINESS_CHUNKS = [
+    _p("CHUNK-IRA-2017-S014-2", A2017,
+       "(2) The deductions referred to in subsection (1) granted for a year of assessment with "
+       "respect to a depreciable asset of a person – (a) shall not exceed – (i) in the case of "
+       "repair or improvement to a Class 4 depreciable asset, five percent of the written down "
+       "value of the asset at the end of the previous year (paragraph 4(3) of the Fourth "
+       "Schedule); (ii) in all other cases, twenty percent of the written down value of the asset "
+       "at the end of the previous year (paragraph 4(3) of the Fourth Schedule); and (b) shall be "
+       "allowed in the order in which the expenses are incurred.",
+       "14", "2", "Repairs and improvements."),
+    _p("CHUNK-IRA-AMEND-10-2021-S001-3", A2021,
+       "(3) The provisions of sections referred to in Table ‘A’ set out in this Amendment Act "
+       "shall be deemed to have come into operation on April 1, 2021.", "1", "3",
+       "Short title and the date of operation"),
+    _p("CHUNK-IRA-AMEND-10-2021-S061", A2021,
+       "Table ‘A’ (section 1) Column I | Column II Section number of this Act | Section number "
+       "of the principal enactment which is amended 6 | 11 7 | 14 8 | 15A 10 | 18", "61", None,
+       None),
+    _p("CHUNK-IRA-AMEND-10-2021-S007-0", A2021,
+       "Section 14 of the principal enactment is hereby amended as follows: -", "7", None, S14),
+    _p("CHUNK-IRA-AMEND-10-2021-S007-1", A2021,
+       "(1) in subsection (2) of that section- (a) by the substitution for the words and the "
+       "figure “The deductions referred to in subsection (1) granted for a year of assessment”, "
+       "of the words and figures “The deductions of improvements referred to in subsection (1) "
+       "granted for any year of assessment commencing from April 1, 2021”; and (b) in "
+       "subparagraph (i) of paragraph (a) of that subsection, by the substitution for the words "
+       "“in the case of repair or improvement to”, of the words “in the case of improvement to”;",
+       "7", "1", S14),
+    _p("CHUNK-IRA-AMEND-45-2022-S001-3", A2022,
+       "(3) The provisions of sections referred to in Table ‘A’ shall be deemed to have come into "
+       "operation on April 1, 2022.", "1", "3", "Short title and date of operation"),
+    _p("CHUNK-IRA-AMEND-45-2022-S005-0", A2022,
+       "Section 14 of the principal enactment is hereby amended as follows: -", "5", None, S14),
+    _p("CHUNK-IRA-AMEND-45-2022-S005-2", A2022,
+       "(2) by the insertion immediately after subsection (3) of that section, of the following "
+       "new subsection: - “(4) In the event of the written down value referred to in subsection "
+       "(2) is zero for a depreciable asset, notwithstanding the provisions of subsection (2), "
+       "the deduction for improvement referred to in subsection (1) shall be deducted in equal "
+       "amounts apportioned over- (a) twelve years of assessment, for a Class 4 depreciable "
+       "asset; (b) three years of assessment, for other Classes of depreciable assets, commencing "
+       "from the year of assessment in which the expenditure was incurred.”.", "5", "2", S14),
+    _p("CHUNK-IRA-AMEND-45-2022-S039", A2022,
+       "In the event of any inconsistency between the Sinhala and Tamil texts of this Act, the "
+       "Sinhala text shall prevail. Table ‘A’ (section 1) Column I | Column II section of this "
+       "Act | section of the principal enactment 2 | 5 4 | 12 5 | 14 6 | 16 11 | 66 Table ‘B’ "
+       "(section 1) Column I | Column II 3 | 9", "39", None, None),
+    _p("CHUNK-IRA-AMEND-04-2023-S002", A2023,
+       "Section 10 of the principal enactment is hereby amended by the insertion immediately "
+       "after subsection (2) of that section, of the following new subsection: - “(2A) (a) Where "
+       "a person pays to another person, on or after the date of commencement of this "
+       "(Amendment) Act, a sum of money amounting in the aggregate to Rs. 500,000 or more, in a "
+       "day, or in respect of a single transaction, ... otherwise than by way of an account payee "
+       "cheque or account payee bank draft or by the use of a credit card, debit card or "
+       "electronic payment system through a bank account- (i) any deduction shall not be allowed "
+       "in respect of such payments in calculating the first mentioned person’s income; ....”.",
+       "2", None, "Amendment of section 10 of the principal enactment"),
+]  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def business_versions():
+    return build_versions(CHUNKS + BUSINESS_CHUNKS)
+
+
+def test_table_a_gives_the_date_a_section_of_an_amending_act_came_into_operation():
+    from knowledge_graph.provisions import operation_date
+
+    assert operation_date(BUSINESS_CHUNKS, A2022, "5", "14") == date(2022, 4, 1)
+    assert operation_date(BUSINESS_CHUNKS, A2022, "3", "9") is None  # in Table 'B', not 'A'
+
+
+def test_repairs_limit_has_a_version_for_each_act(business_versions):
+    vs = business_versions["repairs_and_improvements"]
+    assert _summary(vs) == [
+        ("RULE-REPAIRS_IMPROVEMENTS-V1", "2018-04-01", "2021-03-31", "replaced", A2017, "s.14(2)"),
+        ("RULE-REPAIRS_IMPROVEMENTS-V2", "2021-04-01", "2022-03-31", "replaced", A2021, "s.14(2)"),
+        ("RULE-REPAIRS_IMPROVEMENTS-V3", "2022-04-01", None, "active", A2022, "s.14(4)"),
+    ]  # fmt: skip
+    assert all(v.value_kind == "condition" and v.threshold is None for v in vs)
+    assert "repair or improvement" in vs[0].summary and "5%" in vs[0].summary
+    assert "no longer limited" in vs[1].summary and "20%" in vs[1].summary
+    assert "over 12 years" in vs[2].summary and "3 years" in vs[2].summary
+    assert "CHUNK-IRA-2017-S089-2" not in vs[0].evidence_chunk_ids  # not a credit
+
+
+def test_large_cash_payments_start_when_the_act_was_certified(business_versions):
+    (v,) = business_versions["large_cash_payments"]
+    assert (v.valid_from, v.valid_to, v.threshold, v.threshold_period) == (
+        date(2023, 5, 8), None, 500_000, "one_off")  # fmt: skip
+    assert v.provision_ref == "s.10(2A)" and "Rs. 500,000 or more" in v.summary
+
+
+@pytest.fixture(scope="module")
+def business_data():
+    chunks = RELIEF_CHUNKS + SLAB_CHUNKS + CHUNKS + BUSINESS_CHUNKS
+    extracted = [
+        c.to_dict() | {"entities": [asdict(e) for e in extract_entities(c.text)]} for c in chunks
+    ]
+    rows = graph_rows(extracted, build_versions(chunks), load_registry().documents)
+    return graph_backend.from_rows(rows)
+
+
+def test_cash_payment_rule_carries_its_threshold_and_is_not_in_force_before_2023(business_data):
+    question = "Can I deduct a large payment to a supplier that I paid in cash?"
+    (r,) = [r for r in _ask(business_data, question).results if r.rule_key in PROVISIONS]
+    assert r.rule_key == "large_cash_payments" and r.rule_type == "deduction"
+    assert (r.values.amount.amount, r.values.amount.period) == (500_000, "one_off")
+    assert "(s.10(2A) of Act No. 24 of 2017)" in r.source.citation
+    early = _ask(business_data, question, day="2022-06-01")
+    assert not {r.rule_key for r in early.results} & set(PROVISIONS)
+
+
+def test_deduction_rules_by_type_leave_reliefs_and_other_types_alone(business_data):
+    out = _ask(business_data, rule_types=["deduction"], top_k=20)
+    assert {r.rule_key for r in out.results} == {"large_cash_payments",
+                                                 "repairs_and_improvements"}  # fmt: skip
+    improvements = next(r for r in out.results if r.rule_key == "repairs_and_improvements")
+    assert improvements.values is None and improvements.rule_id.endswith("-V3")
+    other = _ask(business_data, rule_types=["other"])
+    assert [r.rule_id for r in other.results] == ["RULE-EMPLOYMENT_WITHHOLDING_CREDIT-V3"]
+    c1 = _ask(business_data, "Personal relief and income tax rates", rule_types=["relief",
+              "tax_slab"])  # fmt: skip
+    assert not {r.rule_key for r in c1.results} & set(PROVISIONS)

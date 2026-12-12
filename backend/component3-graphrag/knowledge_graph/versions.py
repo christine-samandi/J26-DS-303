@@ -38,6 +38,7 @@ from knowledge_graph.provisions import (
     PROVISIONS,
     credit_chunk_ids,
     provision_readings,
+    section_chunk_ids,
 )
 from knowledge_graph.provisions import (
     summary as provision_summary,
@@ -121,7 +122,8 @@ class Version:
     supersedes: str | None = None
     superseded_by: str | None = None
     value_kind: str = "amount"  # amount | cap | rate | bands | credit | withholding
-    threshold: int | None = None  # withholding: applies above this amount a month
+    threshold: int | None = None  # withholding / condition: the amount that triggers the rule
+    threshold_period: str = "month"  # contract Period of the threshold
     summary: str = ""  # provision rules: what the rule says, in plain words
     provision_ref: str = ""  # provision rules: the section that states this version
 
@@ -427,7 +429,10 @@ def build_versions(chunks: list[Chunk]) -> dict[str, list[Version]]:
         out[key] = relief_versions(rs, order, start)
     credit_ids = credit_chunk_ids(chunks)
     for key, readings in provision_readings(chunks, order, start).items():
-        out[key] = provision_versions(key, readings, order, start, credit_ids)
+        spec = PROVISIONS[key]
+        extra = credit_ids if spec.value_kind in ("credit", "withholding") else []
+        extra = extra + section_chunk_ids(chunks, spec.evidence_sections)
+        out[key] = provision_versions(key, readings, order, start, extra)
     return out
 
 
@@ -447,6 +452,7 @@ def provision_versions(key: str, readings: list, order: dict[str, int], start_of
         v.value_kind = spec.value_kind
         v.value = r.rate
         v.threshold = r.threshold
+        v.threshold_period = r.anchor.threshold_period
         v.summary = provision_summary(r.anchor, r)
         v.provision_ref = f"s.{r.anchor.section}({r.anchor.subsection})"
         v.source_document_id, v.source_chunk_id = r.primary.document_id, r.primary.chunk_id
@@ -501,7 +507,7 @@ def _gold(ground_truth_dir: Path) -> dict[str, list[dict]]:
         rows("provision_versions.csv")
         if (ground_truth_dir / "provision_versions.csv").exists() else []
     )  # fmt: skip
-    for r in extra:  # credits and withholding on payments (sections of the Act)
+    for r in extra:  # credits, withholding and deductions (sections of the Act)
         value = float(r["rate_percent"]) if r["rate_percent"] else None
         gold.setdefault(r["rule_key"], []).append(
             {"value": value, "valid_from": r["valid_from"], "valid_to": r["valid_to"] or None,
@@ -552,8 +558,9 @@ def score(versions: dict[str, list[Version]], ground_truth_dir: Path) -> dict:
 
 def _show(v: Version) -> str:
     to = v.valid_to.isoformat() if v.valid_to else "now       "
-    if v.value_kind == "credit":
-        what = f"credit ({v.provision_ref})"
+    if v.value_kind in ("credit", "condition"):
+        what = f"{v.value_kind} ({v.provision_ref})" + (
+            f" Rs. {v.threshold:,}" if v.threshold else "")
     elif v.value_kind == "withholding":
         what = (f"{v.value:g}%" if v.value is not None else "rate set by the CGIR") + (
             f" above Rs. {v.threshold:,}/month" if v.threshold else "") + f" ({v.provision_ref})"
