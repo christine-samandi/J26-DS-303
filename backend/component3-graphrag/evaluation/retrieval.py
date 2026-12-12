@@ -12,13 +12,19 @@ was used while building retrieval; for an unbiased score, run once on questions 
 people who have not seen the system:  --questions ground_truth/retrieval_questions_heldout.csv
 
 Systems compared on the SAME chunks of the SAME seven Acts:
-- Flat RAG: BM25 over all chunks (the standard sparse retriever), no graph, no dates;
-- GraphRAG (C3): retrieval_api.graph_backend (text match + graph neighbourhood + date filter).
-Both use word matching, so the difference measures what the graph and versioning add.
+- Flat RAG (BM25): the standard sparse retriever over all chunks, no graph, no dates;
+- Flat RAG (dense): the same embedding model as GraphRAG, nearest chunks by cosine similarity,
+  no graph, no dates (shown when the vector index is built: python -m vector_store.index);
+- GraphRAG (C3): retrieval_api.graph_backend (hybrid text match: word coverage + dense
+  embeddings when built, then the graph neighbourhood and the date filter).
+Dense flat RAG and GraphRAG use the same embeddings, so their difference measures what the graph
+and versioning add.
 
 Metrics:
 - correct evidence @1 / @3: the first (first three) chunks returned include the provision that
   sets the version in force on the date (from the ground-truth source provision);
+- precision @k: the share of the first k chunks that are correct evidence (a rule version is
+  usually set by one or two chunks, so precision @3 and @5 are capped well below 1);
 - MRR: 1 / rank of the first correct chunk (0 if not in the top 5);
 - outdated law @1: the first chunk is the provision of a DIFFERENT version of the same rule
   (an older or newer law than the one in force) -- the failure versioning is meant to prevent;
@@ -78,6 +84,8 @@ class Outcome:
     chunks: list[str]
     hit1: bool = False
     hit3: bool = False
+    p3: float = 0.0
+    p5: float = 0.0
     rr: float = 0.0
     outdated1: bool = False
     answered: bool = False
@@ -195,6 +203,8 @@ def _rank_metrics(o: Outcome, right: set[str], other: set[str]) -> None:
     top = o.chunks[:K]
     o.hit1 = bool(top) and top[0] in right
     o.hit3 = any(c in right for c in top[:3])
+    o.p3 = sum(c in right for c in top[:3]) / 3
+    o.p5 = sum(c in right for c in top[:5]) / 5
     o.rr = next((1 / (i + 1) for i, c in enumerate(top) if c in right), 0.0)
     o.outdated1 = bool(top) and top[0] in other and top[0] not in right
 
@@ -223,16 +233,17 @@ def _same_value(result, gold: GoldVersion) -> bool:
     return bands == gold.value
 
 
-# --- the two systems ----------------------------------------------------------------------
+# --- the systems --------------------------------------------------------------------------
 
 
-def run_flat(questions, chunks, golds_by_rule) -> list[Outcome]:
-    index = BM25({c["chunk_id"]: c["text"] for c in chunks})
+def run_flat(questions, chunks, golds_by_rule, index=None, name="flat_rag") -> list[Outcome]:
+    """A flat retriever: BM25 by default, or any index with .search(text, k) (dense vectors)."""
+    index = index or BM25({c["chunk_id"]: c["text"] for c in chunks})
     out = []
     for q in questions:
         started = time.perf_counter()
         hits = index.search(q.text, K)
-        o = Outcome(q.qid, "flat_rag", [cid for cid, _ in hits])
+        o = Outcome(q.qid, name, [cid for cid, _ in hits])
         o.latency_ms = (time.perf_counter() - started) * 1000
         o.answered = bool(hits)
         if q.gold:
@@ -293,6 +304,9 @@ def summarise(questions, outcomes: list[Outcome]) -> dict:
         "out_of_scope_questions": len(neg),
         "correct_evidence_at_1": rate([o.hit1 for o in pos]),
         "correct_evidence_at_3": rate([o.hit3 for o in pos]),
+        "precision_at_1": rate([o.hit1 for o in pos]),
+        "precision_at_3": rate([o.p3 for o in pos]),
+        "precision_at_5": rate([o.p5 for o in pos]),
         "mrr": rate([o.rr for o in pos]),
         "outdated_law_at_1": rate([o.outdated1 for o in pos]),
         "refused_out_of_scope": rate([not o.answered for o in neg]),
@@ -305,28 +319,32 @@ def summarise(questions, outcomes: list[Outcome]) -> dict:
     return s
 
 
-def report(flat: dict, graph: dict) -> str:
+def report(systems: dict[str, dict]) -> str:
+    """One column per system; the last one is GraphRAG."""
+
     def pct(x):
         return "n/a" if x is None else f"{x * 100:5.1f}%"
 
+    names = {"flat_rag": "Flat RAG (BM25)", "flat_rag_dense": "Flat RAG (dense)",
+             "graphrag": "GraphRAG (C3)"}  # fmt: skip
+    graph = systems["graphrag"]
     rows = [
-        ("Correct evidence @1", pct(flat["correct_evidence_at_1"]),
-         pct(graph["correct_evidence_at_1"])),
-        ("Correct evidence @3", pct(flat["correct_evidence_at_3"]),
-         pct(graph["correct_evidence_at_3"])),
-        ("MRR (top 5)", f"{flat['mrr']:.3f}", f"{graph['mrr']:.3f}"),
-        ("Outdated law @1 (lower is better)", pct(flat["outdated_law_at_1"]),
-         pct(graph["outdated_law_at_1"])),
-        ("Correct answer (value + dates)", "n/a (text only)", pct(graph.get("correct_answer"))),
-        ("Out-of-scope questions refused", pct(flat["refused_out_of_scope"]),
-         pct(graph["refused_out_of_scope"])),
-        ("Mean latency per question (ms)", f"{flat['mean_latency_ms']:.1f}",
-         f"{graph['mean_latency_ms']:.1f}"),
+        ("Correct evidence @1 (precision @1)", lambda s: pct(s["correct_evidence_at_1"])),
+        ("Correct evidence @3", lambda s: pct(s["correct_evidence_at_3"])),
+        ("Precision @3", lambda s: pct(s["precision_at_3"])),
+        ("Precision @5", lambda s: pct(s["precision_at_5"])),
+        ("MRR (top 5)", lambda s: f"{s['mrr']:.3f}"),
+        ("Outdated law @1 (lower is better)", lambda s: pct(s["outdated_law_at_1"])),
+        ("Correct answer (value + dates)",
+         lambda s: pct(s["correct_answer"]) if "correct_answer" in s else "text only"),
+        ("Out-of-scope questions refused", lambda s: pct(s["refused_out_of_scope"])),
+        ("Mean latency per question (ms)", lambda s: f"{s['mean_latency_ms']:.1f}"),
     ]  # fmt: skip
     head = (f"{graph['answerable_questions']} answerable + {graph['out_of_scope_questions']} "
             "out-of-scope questions, each with an as-of date (2019-2026)\n")  # fmt: skip
-    lines = [head, f"{'':36} {'Flat RAG (BM25)':>17} {'GraphRAG (C3)':>15}"]
-    lines += [f"{name:36} {a:>17} {b:>15}" for name, a, b in rows]
+    lines = [head, f"{'':36}" + "".join(f" {names.get(n, n):>17}" for n in systems)]
+    lines += [f"{name:36}" + "".join(f" {fmt(s):>17}" for s in systems.values())
+              for name, fmt in rows]  # fmt: skip
     if graph.get("wrong_answers"):
         lines.append(f"\nGraphRAG wrong answers: {', '.join(graph['wrong_answers'])}")
     if graph.get("answered_out_of_scope"):
@@ -343,15 +361,17 @@ def _load_data(source: str):
     if source == "neo4j":
         from retrieval_api.graph_backend import graph
 
-        return chunks, graph()
+        return chunks, graph()  # with the vector index, when built
     from data_collection.sources import load_registry
     from entity_recognition.chunking import load_chunks
     from knowledge_graph.build import graph_rows
     from knowledge_graph.versions import build_versions
-    from retrieval_api.graph_backend import from_rows
+    from retrieval_api.graph_backend import from_rows, load_vectors
 
     versions = build_versions(load_chunks(settings.processed_dir))
-    return chunks, from_rows(graph_rows(chunks, versions, load_registry().documents))
+    data = from_rows(graph_rows(chunks, versions, load_registry().documents))
+    data.vectors = load_vectors()
+    return chunks, data
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -376,21 +396,27 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     run_graphrag(questions[:1], chunks, golds_by_rule, data)  # warm-up (spaCy start-up)
-    flat = run_flat(questions, chunks, golds_by_rule)
-    graph = run_graphrag(questions, chunks, golds_by_rule, data)
-    s_flat, s_graph = summarise(questions, flat), summarise(questions, graph)
-    print(report(s_flat, s_graph))
+    runs = {"flat_rag": run_flat(questions, chunks, golds_by_rule)}
+    if data.vectors:  # same embeddings as GraphRAG, no graph
+        runs["flat_rag_dense"] = run_flat(questions, chunks, golds_by_rule, data.vectors,
+                                          "flat_rag_dense")  # fmt: skip
+    else:
+        print("No vector index (python -m vector_store.index): GraphRAG uses text coverage only,"
+              " dense flat RAG is skipped.\n")  # fmt: skip
+    runs["graphrag"] = run_graphrag(questions, chunks, golds_by_rule, data)
+    scores = {name: summarise(questions, outs) for name, outs in runs.items()}
+    if data.vectors:
+        scores["graphrag"]["embedding_model"] = data.vectors.model
+    print(report(scores))
 
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "retrieval_scores.json").write_text(
-        json.dumps({"flat_rag": s_flat, "graphrag": s_graph}, indent=2) + "\n"
-    )
+    (args.out / "retrieval_scores.json").write_text(json.dumps(scores, indent=2) + "\n")
     with (args.out / "retrieval_per_question.csv").open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["qid", "question", "as_of_date", "expected", "system", "hit@1", "hit@3",
                     "outdated@1", "answered", "answer_correct", "top_chunks", "note"])  # fmt: skip
         by_q = {q.qid: q for q in questions}
-        for o in flat + graph:
+        for o in (o for outs in runs.values() for o in outs):
             q = by_q[o.qid]
             expected = f"{q.rule_key} {q.gold.version}" if q.gold else "refuse"
             w.writerow([o.qid, q.text, q.day, expected, o.system, o.hit1, o.hit3, o.outdated1,

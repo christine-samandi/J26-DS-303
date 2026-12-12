@@ -84,4 +84,6 @@ def test_graphrag_and_flat_rag_scored_on_the_same_questions(setup):
     assert graph["correct_answer"] == 1.0 and graph["correct_evidence_at_1"] == 1.0
     assert graph["refused_out_of_scope"] == 1.0
     assert flat["refused_out_of_scope"] == 0.0  # BM25 returns the penalty section anyway
-    assert "Flat RAG (BM25)" in report(flat, graph)
+    table = report({"flat_rag": flat, "graphrag": graph})
+    assert "Flat RAG (BM25)" in table and "Precision @3" in table
+    assert graph["precision_at_1"] == graph["correct_evidence_at_1"]

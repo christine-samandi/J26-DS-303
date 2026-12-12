@@ -30,7 +30,7 @@ The models also enforce rules JSON Schema cannot express:
 | Ground truth | `ground_truth/` | ✅ rule versions (personal relief V1–V4, tax bands B1–B4, all verified; the six other Fifth Schedule reliefs in `relief_versions.csv`, to be verified); entity answer key (10 core chunks, 246 entities) |
 | Entity extraction (spaCy + regex) | `entity_recognition/` | ✅ Phase 2: 1,324 chunks, 10 entity types; blind P 0.97 / R 1.00, adjudicated P = R = 0.996 (10 core chunks) |
 | Knowledge graph + versioning (Neo4j) | `knowledge_graph/` | ✅ Phase 3: rule versions rebuilt from the Acts (35/35 exact: personal relief, tax bands, Fifth Schedule para 2(b)–(g) through the general relief engine; the PAYE/APIT credit, rent withholding and business deductions through provision rules; capital allowance rates for each asset class); graph builder |
-| Vector store (ChromaDB) | `vector_store/` | ⏳ next (TF-IDF term coverage used for now) |
+| Vector store (ChromaDB) + hybrid retrieval | `vector_store/` | 🔧 dense embeddings (sentence-transformers, `BAAI/bge-small-en-v1.5`) in ChromaDB; hybrid scoring written, thresholds being tuned on the real model |
 | Indexing cost vs LLM extraction | `evaluation/indexing_cost.py` | ✅ whole pipeline timed on all 7 Acts (~3 s, 0 tokens, deterministic); LLM baseline (Gemini) scored on the same gold chunks |
 | GraphRAG retrieval | `retrieval_api/` | ✅ Phase 4: text + graph neighbourhood + date filter, contract output, confidence (`C3_MODE=graphrag`) |
 
@@ -80,6 +80,20 @@ docker compose up -d
 python -m knowledge_graph.connection   # → "Connected to Neo4j Kernel 5.x ..."
 ```
 Neo4j Browser: http://localhost:7474 (user `neo4j`, password from `.env`).
+
+**Hybrid retrieval: dense vectors next to word matching**
+```bash
+pip install -e ".[vector]"             # ChromaDB + sentence-transformers (downloads PyTorch, CPU)
+python -m vector_store.index           # embed every chunk into .chroma/ (first run downloads the
+                                       # model, ~130 MB; later runs embed only new/changed chunks)
+python -m evaluation.dense_tuning      # how close each test question is to each rule ->
+                                       # data/evaluation/dense_tuning.csv (sets the thresholds)
+```
+When the index is built, GraphRAG scores each chunk by word coverage and closeness in meaning
+(cosine of the embeddings), and a relief or provision rule can match a question that means it
+without naming it ("the untaxed part of my income" -> personal relief). The graph and the date
+filter still decide which version is returned. Without the index (or the `vector` extras)
+everything works as before. The model is `C3_EMBEDDING_MODEL` (default `BAAI/bge-small-en-v1.5`).
 
 **Phase 3: rule versions and the knowledge graph**
 ```bash

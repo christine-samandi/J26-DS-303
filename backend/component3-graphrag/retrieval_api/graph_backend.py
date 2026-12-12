@@ -3,7 +3,9 @@
     python -m retrieval_api.graph_backend "personal relief" --date 2024-06-01 [--history]
 
 How a request is answered:
-1. Text match: score every chunk against the question (retrieval_api.lexical).
+1. Text match: score every chunk against the question -- the share of its informative words
+   the chunk contains (retrieval_api.lexical) and, when the vector index is built, how close
+   the chunk is in meaning (vector_store.index, dense embeddings): hybrid retrieval.
 2. Graph match: each rule has a neighbourhood in the graph -- the chunks that DEFINE its
    versions (direct evidence) and the chunks that belong to, AMEND or REFER TO the same
    provisions (one hop away). A rule's relevance is its best-matching chunk (one hop away
@@ -55,9 +57,18 @@ NEAR_WEIGHT = 0.8  # a chunk one hop away in the graph counts a little less than
 WEIGHTS = {"semantic_similarity": 0.35, "graph_match": 0.25, "extraction_confidence": 0.15,
            "temporal_match": 0.25}  # fmt: skip
 CONFIDENCE_METHOD = (
-    "weighted sum (provisional, calibrated in Phase 5): 0.35 text coverage + 0.25 graph match "
+    "weighted sum (provisional, calibrated in Phase 5): 0.35 text similarity + 0.25 graph match "
     "+ 0.15 extraction confidence + 0.25 temporal match; high >= 0.80, medium >= 0.50"
 )
+# hybrid text similarity: word coverage and meaning (cosine of the embeddings, rescaled so an
+# unrelated chunk scores 0 and a paraphrase of it 1)
+DENSE_WEIGHT = 0.5
+COSINE_FLOOR, COSINE_CEILING = 0.55, 0.85
+# a relief or provision rule needs the question to name it (a keyword) -- or to mean it: the
+# rule's own words (its title, and what each version says) this close in meaning (rescaled
+# cosine) count as naming it. A whole chunk is not enough: one Schedule paragraph lists several
+# reliefs.
+STRONG_MEANING = 0.8
 KEYWORDS = {  # words that name a rule directly
     "personal_relief": ["personal relief", "tax free", "tax-free", "without paying tax",
                         "without paying any tax", "tax threshold", "pay no tax"],
@@ -81,6 +92,7 @@ class GraphData:
     chunks: dict[str, dict]
     neighbourhood: dict[str, dict[str, set[str]]]  # rule_key -> {"direct": ..., "near": ...}
     corpus_version: str
+    vectors: object | None = None  # vector_store.index.VectorIndex, when built
     index: LexicalIndex = field(init=False)
 
     def __post_init__(self):
@@ -204,7 +216,32 @@ def graph() -> GraphData:
 
     with get_driver() as driver:
         driver.verify_connectivity()
-        return from_neo4j(driver)
+        data = from_neo4j(driver)
+    data.vectors = load_vectors()
+    return data
+
+
+def load_vectors():
+    """The dense vector index if it is built and its packages are installed, else None."""
+    try:
+        from vector_store.index import VectorIndex
+    except ImportError:
+        return None
+    return VectorIndex.load()
+
+
+def meaning(cosine: float | None) -> float:
+    """Cosine similarity rescaled: 0 for an unrelated chunk, 1 for a paraphrase of it."""
+    if cosine is None:
+        return 0.0
+    return min(max((cosine - COSINE_FLOOR) / (COSINE_CEILING - COSINE_FLOOR), 0.0), 1.0)
+
+
+def similarity(coverage: float, cosine: float | None) -> float:
+    """Hybrid text similarity of a question and a chunk, 0..1."""
+    if cosine is None:
+        return coverage
+    return (1 - DENSE_WEIGHT) * coverage + DENSE_WEIGHT * meaning(cosine)
 
 
 # --- scoring ------------------------------------------------------------------------------
@@ -216,6 +253,7 @@ class Match:
     coverage: float  # semantic_similarity component
     graph_match: float
     chunk_id: str | None  # best matching chunk
+    meaning: float = 0.0  # best rescaled cosine among the rule's own chunks
 
 
 NOT_INDIVIDUALS = {"company", "partnership", "trust", "charitable_institution"}
@@ -231,6 +269,7 @@ def _asks_about_others(text: str) -> bool:
     from entity_recognition.extract import extract_entities
 
     text = WORKS_FOR.sub(" ", text.lower())
+    text = re.sub(r"\bcorporat(?:e|ion|ions)\b", "company", text)  # "corporate income tax"
     named = {e.value for e in extract_entities(text) if e.label == "TAXPAYER_CATEGORY"}
     return bool(named) and named <= NOT_INDIVIDUALS
 
@@ -249,15 +288,22 @@ def _rule_matches(req: RetrievalRequest, data: GraphData) -> dict[str, Match]:
 
     text = req.query_text.lower()
     stems = " ".join(tokens(text))
+    dense = data.vectors.similarity(req.query_text) if data.vectors else {}
     matches, named, every_class = {}, set(), set()
     for key, rule in keys.items():
         hood = data.neighbourhood.get(key, {"direct": set(), "near": set()})
         best = Match(0.0, 0.0, 0.0, None)
         for cid in hood["direct"] | hood["near"]:
-            cov = data.index.coverage(req.query_text, cid)
+            cov = similarity(data.index.coverage(req.query_text, cid), dense.get(cid))
             weight = 1.0 if cid in hood["direct"] else NEAR_WEIGHT
             if cov * weight > best.relevance:
                 best = Match(cov * weight, cov, weight, cid)
+        means = _rule_meaning(req.query_text, key, data) if data.vectors else 0.0
+        best.meaning = means
+        if means >= STRONG_MEANING:  # as sure as a one-word keyword
+            best.relevance = max(best.relevance, 0.7 + 0.1 * means)
+            best.coverage = max(best.coverage, means)  # the text similarity shown
+            best.graph_match = best.graph_match or 1.0
         hits = [k for k in KEYWORDS.get(key, []) if _says(k, text, stems)]
         if key in CLASSES:  # capital allowance for one asset class: its asset and its cost
             costs = any(_says(k, text, stems) for k in allowances.ASSET_COST)
@@ -276,6 +322,8 @@ def _rule_matches(req: RetrievalRequest, data: GraphData) -> dict[str, Match]:
         elif rule["rule_type"] == "relief" and any(_says(k, text, stems) for k in GENERIC_RELIEF):
             best.relevance = max(best.relevance, 0.7 if key == DEFAULT_RELIEF else 0.65)
             best.graph_match = best.graph_match or 0.6
+        elif means >= STRONG_MEANING:
+            pass  # no keyword, but the question means what the rule's own text says
         elif rule["rule_type"] == "relief":  # a relief only when the question asks about one:
             continue  # "tax on lottery winnings" shares words with relief text, but is not one
         elif key in PROVISIONS or key in CLASSES:  # likewise a credit or withholding rule: s.84
@@ -292,6 +340,20 @@ def _rule_matches(req: RetrievalRequest, data: GraphData) -> dict[str, Match]:
     for key in (set(matches) & set(CLASSES)) - every_class:  # the class's rate before s.16
         matches[key].relevance = max(matches[key].relevance, general + 0.01)
     return matches
+
+
+def _rule_texts(key: str, data: GraphData) -> list[str]:
+    """What the rule says in its own words: title and each version's text and wording."""
+    texts = []
+    for v in data.versions:
+        if v["rule_key"] == key:
+            texts += [v["rule"]["title"], _text(v), v["matched_text"]]
+    return list(dict.fromkeys(t for t in texts if t))
+
+
+def _rule_meaning(query: str, key: str, data: GraphData) -> float:
+    texts = _rule_texts(key, data)
+    return max((meaning(c) for c in data.vectors.text_similarity(query, texts)), default=0.0)
 
 
 def _says(keyword: str, text: str, stems: str) -> bool:
@@ -535,7 +597,8 @@ def retrieve(req: RetrievalRequest, data: GraphData | None = None) -> RetrievalO
             retrieval_mode="graphrag",
             latency_ms=round((time.perf_counter() - started) * 1000, 2),
             corpus_version=data.corpus_version,
-            embedding_model="none (TF-IDF term coverage; dense embeddings planned)",
+            embedding_model=(f"{data.vectors.model} (hybrid: dense cosine + TF-IDF term coverage)"
+                             if data.vectors else "none (TF-IDF term coverage)"),
             candidates_considered=len(pool),
             confidence_method=CONFIDENCE_METHOD,
         ),

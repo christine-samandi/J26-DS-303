@@ -1,0 +1,27 @@
+qid,question,as_of_date,expected_rule_key,why
+H01,What part of a resident's yearly earnings is not taxed at all?,2025-06-01,personal_relief,no rule words
+H02,"Before the 2023 changes, how big was the untaxed part of a person's income?",2021-06-01,personal_relief,no rule words; V2 period
+H03,"As my earnings go up, what share of each extra rupee goes to the government?",2025-06-01,individual_income_tax_slabs,no rule words
+H04,What percentages applied to successive portions of a person's taxable earnings in 2019?,2019-06-01,individual_income_tax_slabs,no rule words; V1 period
+H05,"In 2019, was a part of what a salaried worker earned kept out of tax?",2019-06-01,employment_relief,employment relief without its name
+H06,I let my second house to a family. Is a share of what they pay me left out of my taxable income?,2025-06-01,rental_relief,no rent/rental/landlord words
+H07,"My 70-year-old mother lives on the interest from her bank savings. In 2019, was that interest treated more kindly?",2019-06-01,senior_citizen_interest_relief,no senior/elderly/deposit words
+H08,"In 2019 I designed websites for clients abroad and was paid from overseas. Was part of that income spared?",2019-06-01,foreign_currency_service_relief,no foreign currency / freelance words
+H09,Could the cost of my child's private schooling reduce what I owed the tax office in 2021?,2021-06-01,qualifying_expenditure_relief,no school fees / education words
+H10,I fixed photovoltaic modules on my roof and sell the electricity to the grid. Does that lower my tax?,2025-06-01,solar_panel_relief,no solar words
+H11,Is the income tax my company takes out of my pay each month counted towards what I owe at the end of the year?,2025-06-01,employment_withholding_credit,no APIT/PAYE/deducted words
+H12,The firm that leases my shop keeps back part of the monthly payment and sends it to the tax office. How much can it keep back?,2025-06-01,rent_withholding,no rent / withholding words
+H13,Which costs of running my own small trade can I subtract from my earnings?,2025-06-01,business_expenses,no business expense / self-employed words
+H14,"I paid a supplier two million rupees in notes over the counter. Can I count that as a cost?",2025-06-01,large_cash_payments,no cash payment words
+H15,I spent money fixing up the machinery in my workshop. How much of it can I write off this year?,2025-06-01,repairs_and_improvements,no repair / improvement words
+H16,Can the Facebook ads I ran for my shop be subtracted from my profit?,2025-06-01,marketing_expenses,no marketing / advertising words
+H17,My shop made less than it spent last year. Can I set that shortfall against this year's profit?,2025-06-01,business_losses,no loss / carry forward words
+H18,"I bought a delivery van for my trade. Can I write off part of its cost each year as it wears out?",2025-06-01,capital_allowances,no depreciation / capital allowance words
+N01,What is the VAT on a restaurant bill?,2025-06-01,none,another tax (not in the corpus)
+N02,How much stamp duty do I pay when I buy a house?,2025-06-01,none,another tax (not in the corpus)
+N03,What customs duty applies when I import a car?,2025-06-01,none,another tax (not in the corpus)
+N04,How much must my employer put into my provident fund each month?,2025-06-01,none,EPF (not income tax)
+N05,What is the corporate income tax rate for a bank?,2025-06-01,none,companies (not individuals)
+N06,When is the deadline to renew a driving licence?,2025-06-01,none,unrelated
+N07,Could the cost of my child's private schooling reduce my tax now?,2026-10-01,none,2(f) ended 2022: must not answer
+N08,"In 2017, what part of a person's income was untaxed?",2017-06-01,none,before the 2017 Act applied
