@@ -56,7 +56,8 @@ class GoldVersion:
     valid_to: date | None
     document_id: str
     provision: str
-    kind: str = "amount"  # amount | cap | rate | bands
+    kind: str = "amount"  # amount | cap | rate | bands | credit | withholding
+    threshold: int | None = None  # withholding: applies above this amount a month
 
 
 @dataclass
@@ -122,7 +123,16 @@ def gold_versions(gt_dir: Path) -> list[GoldVersion]:
         for r in (_rows(gt_dir / "relief_versions.csv")
                   if (gt_dir / "relief_versions.csv").exists() else [])
     ]  # fmt: skip
-    return out + list(bands.values()) + reliefs
+    provisions = [
+        GoldVersion(r["rule_key"], r["version"],
+                    float(r["rate_percent"]) if r["rate_percent"] else None,
+                    _d(r["valid_from"]), _d(r["valid_to"]), r["source_document_id"],
+                    r["source_provision"], r["value_kind"],
+                    int(r["threshold_lkr_per_month"]) if r["threshold_lkr_per_month"] else None)
+        for r in (_rows(gt_dir / "provision_versions.csv")
+                  if (gt_dir / "provision_versions.csv").exists() else [])
+    ]  # fmt: skip
+    return out + list(bands.values()) + reliefs + provisions
 
 
 def load_questions(gt_dir: Path, path: Path | None = None) -> list[Question]:
@@ -147,10 +157,20 @@ def provision_chunks(g: GoldVersion, chunks: list[dict]) -> set[str]:
     """Chunks of the provision that sets this version, read from the ground-truth row:
     "s.55(2)(a) amending ..." -> section 55 of that Act; "Fifth Schedule para 2(a)" -> that
     Schedule paragraph of the 2017 Act."""
-    m = re.match(r"s\.\s*(\d+)", g.provision)
+    m = re.match(r"s\.\s*(\d+[A-Z]?)", g.provision)
     if m:
-        return {c["chunk_id"] for c in chunks
-                if c["document_id"] == g.document_id and c.get("section") == m[1]}  # fmt: skip
+        found = {c["chunk_id"] for c in chunks
+                 if c["document_id"] == g.document_id and c.get("section") == m[1]}  # fmt: skip
+        if found or g.document_id == "DOC-IRA-2017":
+            return found
+        # a 2017 section ("s.83A(1A)") stated by an amending Act: the sections of that Act that
+        # insert or amend it, found by their margin note
+        note = re.compile(rf"\bsection\s+{m[1]}\s+(?:of|in)\b", re.I)
+        return {
+            c["chunk_id"]
+            for c in chunks
+            if c["document_id"] == g.document_id and note.search(c.get("marginal_note") or "")
+        }
     m = re.match(r"(\w+)\s+Schedule\s+para\s+(\d+)", g.provision, re.I)
     schedule = f"{m[1].upper()} SCHEDULE"
     return {
@@ -174,6 +194,14 @@ def _rank_metrics(o: Outcome, right: set[str], other: set[str]) -> None:
 
 
 def _same_value(result, gold: GoldVersion) -> bool:
+    if gold.kind == "credit":  # no fixed amount: the user's document gives it
+        return result.values is None
+    if gold.kind == "withholding":
+        if gold.value is None:  # rate set by the Commissioner-General
+            return result.values is None
+        threshold = result.values.amount.amount if result.values and result.values.amount else None
+        return (result.values is not None and result.values.rate_percent == gold.value
+                and threshold == gold.threshold)  # fmt: skip
     if gold.kind == "cap":
         return result.values.cap is not None and result.values.cap.amount == gold.value
     if gold.kind == "rate":

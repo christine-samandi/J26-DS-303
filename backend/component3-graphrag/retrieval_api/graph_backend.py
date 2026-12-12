@@ -45,6 +45,7 @@ from j26_contracts.retrieval import (
     Source,
     Validity,
 )
+from knowledge_graph.provisions import PROVISIONS
 from knowledge_graph.reliefs import RELIEFS
 from retrieval_api.lexical import LexicalIndex, tokens
 
@@ -62,7 +63,9 @@ KEYWORDS = {  # words that name a rule directly
     "individual_income_tax_slabs": ["slab", "band", "bracket", "tax rate", "rates of tax",
                                     "progressive", "tax table", "income tax rate", "how much tax",
                                     "tax payable", "tax on my", "tax do i pay"],
-} | {key: list(r.keywords) for key, r in RELIEFS.items()}  # fmt: skip
+} | {key: list(r.keywords) for key, r in RELIEFS.items()} | {
+    key: list(p.keywords) for key, p in PROVISIONS.items()
+}  # fmt: skip
 GENERIC_RELIEF = ["relief", "allowance", "deduction", "qualifying payment"]  # any relief
 DEFAULT_RELIEF = "personal_relief"  # what a bare "relief" means first: everyone gets it
 RATE_TYPES = {"tax_slab": {"tax_slab", "tax_rate"}}  # a slab rule also answers "tax_rate"
@@ -125,6 +128,9 @@ def from_neo4j(driver) -> GraphData:
             "cap": None,
             "rate_percent": None,
             "value_kind": None,
+            "threshold": None,
+            "summary": None,
+            "provision_ref": None,
         } | {k: _native(x) for k, x in r["v"].items()}
         versions.append(
             v | {"rule": r["rule"], "doc": {k: _native(x) for k, x in r["doc"].items()},
@@ -259,6 +265,8 @@ def _rule_matches(req: RetrievalRequest, data: GraphData) -> dict[str, Match]:
             best.graph_match = best.graph_match or 0.6
         elif rule["rule_type"] == "relief":  # a relief only when the question asks about one:
             continue  # "tax on lottery winnings" shares words with relief text, but is not one
+        elif key in PROVISIONS:  # likewise a credit or withholding rule: s.84 lists lottery
+            continue  # winnings and "income tax" is in every section, but neither asks about it
         if best.relevance >= MIN_RELEVANCE:
             matches[key] = best
     if named:  # "relief for solar panels": the solar relief, not every relief
@@ -293,7 +301,17 @@ def _kind(v: dict) -> str:
     return v.get("value_kind") or "amount"
 
 
-def _values(v: dict) -> RuleValues:
+def _values(v: dict) -> RuleValues | None:
+    if _kind(v) == "credit":  # the amount is what was deducted: on the user's document
+        return None
+    if _kind(v) == "withholding":
+        if v.get("rate_percent") is None:  # rate set by the Commissioner-General
+            return None
+        threshold = v.get("threshold")
+        return RuleValues(
+            rate_percent=v["rate_percent"],
+            amount=Money(amount=threshold, currency="LKR", period="month") if threshold else None,
+        )
     if _kind(v) == "cap":
         return RuleValues(cap=Money(amount=v["cap"], currency="LKR", period="year_of_assessment"))
     if _kind(v) == "rate":
@@ -309,6 +327,8 @@ def _values(v: dict) -> RuleValues:
 
 
 def _text(v: dict) -> str:
+    if v.get("summary"):  # provision rules: what the section says, read from the Act
+        return f"{v['summary']} Legal basis: {v['rule']['conditions']}."
     if v.get("bands"):
         parts = []
         for b in v["bands"]:
@@ -334,14 +354,19 @@ def _text(v: dict) -> str:
 def _source(v: dict) -> Source:
     doc, c = v["doc"], v["chunk"]
     provision = v["rule"]["provision"]
-    if c.get("schedule") and v["rule_key"] in RELIEFS:  # name the subparagraph: "para 2(c)"
+    ref = v.get("provision_ref")  # provision rules: "s.83A(1A)"
+    if ref and doc.get("document_id") == "DOC-IRA-2017":
+        where = ref
+    elif c.get("schedule") and v["rule_key"] in RELIEFS:  # name the subparagraph: "para 2(c)"
         where = provision.replace(", paragraph ", " para ")
     elif c.get("schedule"):
         where = f"{c['schedule'].title()} para {c['paragraph']}"
     else:
         where = f"s.{c['section']}" + (f"({c['subsection']})" if c.get("subsection") else "")
     citation = f"{doc['title']}, {where}"
-    if v.get("amends"):
+    if ref and doc.get("document_id") != "DOC-IRA-2017":  # the amending Act's section
+        citation += f" ({ref} of Act No. 24 of 2017)"
+    elif v.get("amends"):
         citation += f" (amending {provision} of Act No. 24 of 2017)"
     end = c.get("page_end")
     citation += (f", pp.{c['page_start']}-{end}" if end and end != c["page_start"]

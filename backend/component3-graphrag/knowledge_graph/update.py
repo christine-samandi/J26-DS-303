@@ -45,6 +45,7 @@ WITH v, b ORDER BY b.`order`
 RETURN v.rule_id AS rule_id, v.rule_key AS rule_key, toString(v.valid_from) AS valid_from,
        toString(v.valid_to) AS valid_to, v.status AS status, v.amount AS amount,
        v.cap AS cap, v.rate_percent AS rate_percent, v.source_document_id AS source,
+       v.value_kind AS value_kind, v.threshold AS threshold,
        [x IN collect(b) | [x.lower, x.upper, x.rate_percent]] AS bands
 """
 KNOWN_DOCUMENTS = "MATCH (d:Document) RETURN d.document_id AS document_id"
@@ -65,6 +66,13 @@ class Change:
 
 
 def _value(v: dict) -> str:
+    if v.get("value_kind") == "credit":  # no fixed amount: what was deducted is credited
+        return "credit"
+    if v.get("value_kind") == "withholding":
+        if v.get("rate_percent") is None:
+            return "rate set by the CGIR"
+        above = f" above Rs. {int(v['threshold']):,}/month" if v.get("threshold") else ""
+        return f"{float(v['rate_percent']):g}%{above}"
     if v.get("amount") is not None:
         return f"Rs. {int(v['amount']):,}"
     if v.get("cap") is not None:
@@ -92,8 +100,9 @@ def version_changes(before: list[dict], after: dict[str, list[Version]]) -> list
                 "valid_to": d["valid_to"], "status": v.status, "source": v.source_document_id,
                 "amount": v.value if v.value_kind == "amount" else None,
                 "cap": v.value if v.value_kind == "cap" else None,
-                "rate_percent": v.value if v.value_kind == "rate" else None,
+                "rate_percent": v.value if v.value_kind in ("rate", "withholding") else None,
                 "bands": v.value if v.value_kind == "bands" else None,
+                "value_kind": v.value_kind, "threshold": v.threshold,
             }  # fmt: skip
     changes = []
     for rid, v in new.items():
@@ -121,6 +130,13 @@ def version_changes(before: list[dict], after: dict[str, list[Version]]) -> list
 
 
 def _money(v: Version) -> str:
+    if v.value_kind == "credit":
+        return "a credit for the tax deducted"
+    if v.value_kind == "withholding":
+        if v.value is None:
+            return "tax deducted at a rate set by the Commissioner-General"
+        above = f" above Rs. {v.threshold:,} a month" if v.threshold else ""
+        return f"{float(v.value):g}%{above}"
     if v.value_kind == "cap":
         return f"up to Rs. {int(v.value):,}"
     if v.value_kind == "rate":

@@ -8,6 +8,8 @@ reproduce.
 |---|---|---|
 | `personal_relief_versions.csv` | Personal relief, individuals (Fifth Schedule para 2(a)) | V1–V4 |
 | `individual_tax_bands.csv` | Progressive income tax rates, individuals (First Schedule para 1) | B1–B4 |
+| `relief_versions.csv` | The other Fifth Schedule para 2 reliefs (2(b)–(g)) | one each |
+| `provision_versions.csv` | Credit for PAYE/APIT (s.83, 83A, 89) and tax deducted from rent (s.84, 84A, First Schedule para 10) | V1–V3 each |
 
 Compiled 2026-10-11 from the official Acts (documents.gov.lk, ird.gov.lk). Every row names its
 source document (same IDs as `data_collection/corpus_sources.json`) and provision.

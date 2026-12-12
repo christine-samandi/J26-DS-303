@@ -29,7 +29,7 @@ The models also enforce rules JSON Schema cannot express:
 | Data acquisition + PDF parsing | `data_collection/` | ✅ Phase 1 (full Act series: 2017 Act + 6 amendments; parser tuned on the real PDFs: 379/379 sections, all 6 schedules) |
 | Ground truth | `ground_truth/` | ✅ rule versions (personal relief V1–V4, tax bands B1–B4, all verified; the six other Fifth Schedule reliefs in `relief_versions.csv`, to be verified); entity answer key (10 core chunks, 246 entities) |
 | Entity extraction (spaCy + regex) | `entity_recognition/` | ✅ Phase 2: 1,324 chunks, 10 entity types; blind P 0.97 / R 1.00, adjudicated P = R = 0.996 (10 core chunks) |
-| Knowledge graph + versioning (Neo4j) | `knowledge_graph/` | ✅ Phase 3: rule versions rebuilt from the Acts (14/14 exact: personal relief, tax bands and, through the general relief engine, Fifth Schedule para 2(b)–(g)); graph builder |
+| Knowledge graph + versioning (Neo4j) | `knowledge_graph/` | ✅ Phase 3: rule versions rebuilt from the Acts (20/20 exact: personal relief, tax bands, Fifth Schedule para 2(b)–(g) through the general relief engine, and the PAYE/APIT credit and rent withholding through provision rules); graph builder |
 | Vector store (ChromaDB) | `vector_store/` | ⏳ next (TF-IDF term coverage used for now) |
 | Indexing cost vs LLM extraction | `evaluation/indexing_cost.py` | ✅ whole pipeline timed on all 7 Acts (~3 s, 0 tokens, deterministic); LLM baseline (Gemini) scored on the same gold chunks |
 | GraphRAG retrieval | `retrieval_api/` | ✅ Phase 4: text + graph neighbourhood + date filter, contract output, confidence (`C3_MODE=graphrag`) |
@@ -110,6 +110,32 @@ are written by hand (`RELIEFS`); values and dates come from the Acts.
 | Foreign-currency service income | 2(e) | up to Rs. 15,000,000 | 2018-04-01 .. 2019-12-31 (withdrawn) |
 | Expenditure relief (health, education, housing loan, pension, shares) | 2(f) | up to Rs. 1,200,000 | 2020-01-01 .. 2022-12-31 (withdrawn) |
 | Solar panel relief | 2(g) | up to Rs. 600,000 | 2021-04-01 .. now |
+
+**Provision rules** (`knowledge_graph/provisions.py`). Rules stated by sections of the Act
+rather than by the reliefs list: a credit for tax deducted at source, and tax a payer must
+withhold. Each rule names the provisions that state it, one per version; the engine collects
+each provision's words in every Act (the 2017 text, the section or subsection an amending Act
+inserts, and later words substituted into it), reads the period from those words ("with effect
+from", "prior to") and the rate from the First Schedule item, and builds the versions with the
+same timeline code. Only names, summaries and question words are written by hand.
+
+| Rule | Version | Provision | Value | In force |
+|---|---|---|---|---|
+| Credit for tax deducted from employment income | V1 PAYE | s.83(1) | credit (no fixed amount) | 2018-04-01 .. 2019-12-31 |
+| | V2 APIT on consent | s.83A(1), Act No. 10 of 2021 | credit | 2020-04-01 .. 2022-12-31 |
+| | V3 APIT on every employee | s.83A(1A), Act No. 45 of 2022 | credit | 2023-01-01 .. now |
+| Tax deducted from rent | V1 withholding | s.84(1)(a)(i) + First Sch. para 10 | 10% | 2018-04-01 .. 2019-12-31 |
+| | V2 AIT on request | s.84A(1), Act No. 10 of 2021 | rate set by the CGIR | 2020-04-01 .. 2022-12-31 |
+| | V3 AIT | s.84A(1A) + para 10(1)(d), Acts No. 45 of 2022 / 4 of 2023 | 0% up to Rs. 100,000 a month, 10% of the full rent above | 2023-01-01 .. now |
+
+The tax deducted is a credit under s.89(2) in every version (employment income and rent are
+not final withholding payments, s.88(1A)). Between 1 January and 31 March 2020 neither rule
+was in force, so the API answers `NO_RULE_IN_FORCE_ON_DATE`. In the contract a credit has
+`rule_type: "other"` and no `values` (the amount is what was deducted, on the user's
+document); rent withholding has `rule_type: "tax_rate"`, `values.rate_percent` and, from 2023,
+the threshold in `values.amount` with `period: "month"`. Like reliefs, these rules are returned
+for a text question only when it asks about them; C1's `relief`/`tax_slab` request is
+unchanged.
 
 A withdrawn relief has status `outdated`; asked about on a date it is not in force, the API
 returns no result and the warning `NO_RULE_IN_FORCE_ON_DATE` (with `include_history`, the
