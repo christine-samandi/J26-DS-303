@@ -29,7 +29,7 @@ The models also enforce rules JSON Schema cannot express:
 | Data acquisition + PDF parsing | `data_collection/` | ✅ Phase 1 (full Act series: 2017 Act + 6 amendments; parser tuned on the real PDFs: 379/379 sections, all 6 schedules) |
 | Ground truth | `ground_truth/` | ✅ rule versions (personal relief V1–V4, tax bands B1–B4, all verified; the six other Fifth Schedule reliefs in `relief_versions.csv`, to be verified); entity answer key (10 core chunks, 246 entities) |
 | Entity extraction (spaCy + regex) | `entity_recognition/` | ✅ Phase 2: 1,324 chunks, 10 entity types; blind P 0.97 / R 1.00, adjudicated P = R = 0.996 (10 core chunks) |
-| Knowledge graph + versioning (Neo4j) | `knowledge_graph/` | ✅ Phase 3: rule versions rebuilt from the Acts (14/14 exact: personal relief, tax bands and, through the general relief engine, Fifth Schedule para 2(b)–(g)); graph builder |
+| Knowledge graph + versioning (Neo4j) | `knowledge_graph/` | ✅ Phase 3: rule versions rebuilt from the Acts (35/35 exact: personal relief, tax bands, Fifth Schedule para 2(b)–(g) through the general relief engine; the PAYE/APIT credit, rent withholding and business deductions through provision rules; capital allowance rates for each asset class); graph builder |
 | Vector store (ChromaDB) | `vector_store/` | ⏳ next (TF-IDF term coverage used for now) |
 | Indexing cost vs LLM extraction | `evaluation/indexing_cost.py` | ✅ whole pipeline timed on all 7 Acts (~3 s, 0 tokens, deterministic); LLM baseline (Gemini) scored on the same gold chunks |
 | GraphRAG retrieval | `retrieval_api/` | ✅ Phase 4: text + graph neighbourhood + date filter, contract output, confidence (`C3_MODE=graphrag`) |
@@ -110,6 +110,70 @@ are written by hand (`RELIEFS`); values and dates come from the Acts.
 | Foreign-currency service income | 2(e) | up to Rs. 15,000,000 | 2018-04-01 .. 2019-12-31 (withdrawn) |
 | Expenditure relief (health, education, housing loan, pension, shares) | 2(f) | up to Rs. 1,200,000 | 2020-01-01 .. 2022-12-31 (withdrawn) |
 | Solar panel relief | 2(g) | up to Rs. 600,000 | 2021-04-01 .. now |
+
+**Provision rules** (`knowledge_graph/provisions.py`). Rules stated by sections of the Act
+rather than by the reliefs list: a credit for tax deducted at source, tax a payer must
+withhold, and what a business may (or may not) deduct. Each rule names the provisions that state it, one per version; the engine collects
+each provision's words in every Act (the 2017 text, the section or subsection an amending Act
+inserts, and later words substituted into it), reads the period from those words ("with effect
+from", "prior to"; else the date the amending Act's Table 'A' says its section came into
+operation, else the date it was certified) and the rate from the First Schedule item, and builds the versions with the
+same timeline code. Only names, summaries and question words are written by hand.
+
+| Rule | Version | Provision | Value | In force |
+|---|---|---|---|---|
+| Credit for tax deducted from employment income | V1 PAYE | s.83(1) | credit (no fixed amount) | 2018-04-01 .. 2019-12-31 |
+| | V2 APIT on consent | s.83A(1), Act No. 10 of 2021 | credit | 2020-04-01 .. 2022-12-31 |
+| | V3 APIT on every employee | s.83A(1A), Act No. 45 of 2022 | credit | 2023-01-01 .. now |
+| Tax deducted from rent | V1 withholding | s.84(1)(a)(i) + First Sch. para 10 | 10% | 2018-04-01 .. 2019-12-31 |
+| | V2 AIT on request | s.84A(1), Act No. 10 of 2021 | rate set by the CGIR | 2020-04-01 .. 2022-12-31 |
+| | V3 AIT | s.84A(1A) + para 10(1)(d), Acts No. 45 of 2022 / 4 of 2023 | 0% up to Rs. 100,000 a month, 10% of the full rent above | 2023-01-01 .. now |
+
+The tax deducted is a credit under s.89(2) in every version (employment income and rent are
+not final withholding payments, s.88(1A)). Between 1 January and 31 March 2020 neither rule
+was in force, so the API answers `NO_RULE_IN_FORCE_ON_DATE`. In the contract a credit has
+`rule_type: "other"` and no `values` (the amount is what was deducted, on the user's
+document); rent withholding has `rule_type: "tax_rate"`, `values.rate_percent` and, from 2023,
+the threshold in `values.amount` with `period: "month"`. Like reliefs, these rules are returned
+for a text question only when it asks about them; C1's `relief`/`tax_slab` request is
+unchanged.
+
+Business and self-employment deductions (`rule_type: "deduction"`, for `business` income, and
+`investment` where the section covers it):
+
+| Rule | Version | Provision | What the Act says | In force |
+|---|---|---|---|---|
+| Main deduction | V1 | s.11(1), with s.10 | expenses incurred in producing the income; not capital, nothing listed in s.10 | 2018-04-01 .. now |
+| Large cash payments | V1 | s.10(2A), Act No. 4 of 2023 (amended by Act No. 11 of 2026) | Rs. 500,000 or more paid in cash in a day / one transaction is not deductible | 2023-05-08 .. now |
+| Repairs and improvements | V1 | s.14(2) | repair or improvement up to 5% (Class 4) / 20% (other) of written down value | 2018-04-01 .. 2021-03-31 |
+| | V2 | s.14(2), Act No. 10 of 2021 | the limit applies to improvements only | 2021-04-01 .. 2022-03-31 |
+| | V3 | s.14(4), Act No. 45 of 2022 | written down value zero: spread over 12 / 3 years | 2022-04-01 .. now |
+| Marketing and communication | V1 | s.15A, Act No. 10 of 2021 | deductible even if capital | 2021-04-01 .. now |
+| Losses carried forward | V1 | s.19(1) | unrelieved losses of the previous 6 years | 2018-04-01 .. now |
+| Capital allowances | V1 | s.16(1), Fourth Schedule | allowances for depreciable assets | 2018-04-01 .. 2022-03-31 |
+| | V2 | s.16(3A), Act No. 45 of 2022 | total allowances can never exceed cost | 2022-04-01 .. now |
+
+These are conditions, not amounts: `values` is empty except for the cash rule, whose limit is
+in `values.amount` with `period: "one_off"`.
+
+Capital allowance rates (`knowledge_graph/capital_allowances.py`), one rule per asset class,
+`rule_type: "deduction"` with the yearly rate in `values.rate_percent` (straight-line: 100 /
+years). The classes and years are read from the Fourth Schedule (paragraphs 1(1) and 2(3)); a
+class added by a later Act starts on the date its Table 'A' gives.
+
+| Rule key | Assets | Years | Rate a year | In force |
+|---|---|---|---|---|
+| `capital_allowance_class_1` | computers and data handling equipment | 5 | 20% | 2018-04-01 .. now |
+| `capital_allowance_class_2` | buses, goods vehicles, construction equipment, trucks, trailers, plant and machinery used in manufacturing | 5 | 20% | 2018-04-01 .. now |
+| `capital_allowance_class_3` | any other depreciable asset (furniture, office equipment, vessels, aircraft, ...) | 5 | 20% | 2018-04-01 .. now |
+| `capital_allowance_class_4` | buildings and structures | 20 | 5% | 2018-04-01 .. now |
+| `capital_allowance_class_5` | intangible assets (not goodwill) | useful life, or 20 if indefinite | none (`values` empty) | 2018-04-01 .. now |
+| `capital_allowance_class_6` | milking machines for local liquid milk products (Act No. 10 of 2021) | 2 | 50% | 2021-04-01 .. now |
+
+A class is returned for a text question when the question names its asset ("van", "laptop",
+"building") together with its cost ("bought", "claim", "depreciation"); "capital allowance"
+alone returns every class. Ask with `rule_types=["deduction"]` and `top_k` up to 20 to get every
+deduction.
 
 A withdrawn relief has status `outdated`; asked about on a date it is not in force, the API
 returns no result and the warning `NO_RULE_IN_FORCE_ON_DATE` (with `include_history`, the

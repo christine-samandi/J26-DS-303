@@ -39,3 +39,25 @@ R07,Employment relief for my salary in 2018,2018-10-01,employment_relief,para 2(
 R08,Relief for foreign currency income from freelance services in 2019,2019-06-01,foreign_currency_service_relief,para 2(e) V1 period
 N07,Solar panel relief in June 2020,2020-06-01,none,para 2(g) starts on 1 April 2021: not yet in force
 N08,Can I claim expenditure relief for medical bills in 2024?,2024-06-01,none,para 2(f) ended on 31 December 2022: no longer in force
+P01,Is the APIT my employer deducts credited against my income tax?,2025-06-01,employment_withholding_credit,s.83A(1A) V3 period (APIT on every employee)
+P02,Was APIT deducted from my salary credited in 2021?,2021-06-01,employment_withholding_credit,s.83A(1) V2 period (APIT on consent)
+P03,Tax deducted by my employer under PAYE in 2019,2019-06-01,employment_withholding_credit,s.83(1) V1 period (PAYE)
+P04,APIT deducted from salary on 1 January 2023,2023-01-01,employment_withholding_credit,first day of s.83A(1A)
+P05,What tax is deducted from the rent paid to me in 2025?,2025-06-01,rent_withholding,s.84A(1A) V3 period (0% up to Rs. 100000 a month; 10% above)
+P06,Withholding tax on rent in 2019,2019-06-01,rent_withholding,s.84(1) V1 period (10%)
+P07,Is advance income tax deducted from rent in 2021?,2021-06-01,rent_withholding,s.84A(1) V2 period (only on the landlord's request)
+N09,Was APIT deducted from my salary in February 2020?,2020-02-15,none,gap: PAYE ended 31 December 2019 and APIT started 1 April 2020
+B01,I am self-employed. Which business expenses can I deduct?,2025-06-01,business_expenses,s.11(1) V1 period
+B02,Can I deduct a cash payment of Rs. 600000 for my business in 2025?,2025-06-01,large_cash_payments,s.10(2A) V1 period (from 8 May 2023)
+B03,How much can I deduct for repairs to my shop building in 2020?,2020-06-01,repairs_and_improvements,s.14(2) V1 period (repair or improvement capped)
+B04,Can I deduct improvements to my shop in 2025?,2025-06-01,repairs_and_improvements,s.14(4) V3 period (zero written down value spread)
+B05,Are advertising costs deductible in 2024?,2024-06-01,marketing_expenses,s.15A(1) V1 period
+B06,Can I carry forward a business loss?,2025-06-01,business_losses,s.19(1) V1 period
+B07,Depreciation on my business van in 2021,2021-06-01,capital_allowance_class_2,a van is a Class 2 goods vehicle: the class rate answers it (s.16 comes second)
+N10,Are advertising costs deductible in 2020?,2020-06-01,none,s.15A starts on 1 April 2021: not yet in force
+N11,Can I deduct a cash payment of Rs. 600000 for my business in 2022?,2022-06-01,none,s.10(2A) starts on 8 May 2023: not yet in force
+C01,I bought a delivery van for my business. What capital allowance can I claim on it each year?,2025-06-01,capital_allowance_class_2,class 2 goods vehicle
+C02,What is the yearly depreciation rate for a laptop I purchased for my business?,2025-06-01,capital_allowance_class_1,class 1 computer
+C03,How much capital allowance could I claim on a shop building I bought in 2019?,2019-06-01,capital_allowance_class_4,class 4 building (5%)
+C04,Capital allowance on a milking machine for my dairy in 2022,2022-06-01,capital_allowance_class_6,class 6 added 2021
+N12,I work in a building near the beach. Is there a capital gains tax on shares?,2025-06-01,none,class words without an asset cost

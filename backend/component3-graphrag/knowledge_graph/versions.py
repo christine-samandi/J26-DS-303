@@ -34,6 +34,17 @@ from pathlib import Path
 
 from entity_recognition.chunking import Chunk, load_chunks
 from entity_recognition.extract import extract_entities, normalise_date, words_to_number
+from knowledge_graph.capital_allowances import CLASS_TITLES, AssetClass, asset_classes
+from knowledge_graph.capital_allowances import rule_key as allowance_key
+from knowledge_graph.provisions import (
+    PROVISIONS,
+    credit_chunk_ids,
+    provision_readings,
+    section_chunk_ids,
+)
+from knowledge_graph.provisions import (
+    summary as provision_summary,
+)
 from knowledge_graph.reliefs import RELIEFS, ReliefStatements, relief_readings
 
 
@@ -74,6 +85,22 @@ RULES |= {
                   r.taxpayer_categories, r.income_types, r.limited_to, r.conditions)
     for key, r in RELIEFS.items()
 }  # fmt: skip
+# rules stated by sections of the Act (credits for tax deducted, withholding on payments)
+RULES |= {
+    key: RuleSpec(key, p.rule_type, p.title, p.id_prefix, p.provision, p.taxpayer_categories,
+                  p.income_types, "", p.credit)
+    for key, p in PROVISIONS.items()
+}  # fmt: skip
+
+# capital allowances by asset class (Fourth Schedule), read by knowledge_graph.capital_allowances
+RULES |= {
+    allowance_key(cls): RuleSpec(
+        allowance_key(cls), "deduction", f"Capital allowance, Class {cls}: {title}",
+        f"RULE-CAPITAL_ALLOWANCE_CLASS_{cls}", "Fourth Schedule, paragraphs 1 and 2",
+        ("resident_individual", "non_resident_individual"), ("business", "investment"),
+        "", "s.16 and the Fourth Schedule, paragraph 2(3) (straight-line)")
+    for cls, title in CLASS_TITLES.items()
+}  # fmt: skip
 
 Band = tuple[int, int | None, float]  # (lower, upper or None, rate %)
 
@@ -106,7 +133,11 @@ class Version:
     evidence_chunk_ids: list[str] = field(default_factory=list)
     supersedes: str | None = None
     superseded_by: str | None = None
-    value_kind: str = "amount"  # amount | cap | rate | bands
+    value_kind: str = "amount"  # amount | cap | rate | bands | credit | withholding
+    threshold: int | None = None  # withholding / condition: the amount that triggers the rule
+    threshold_period: str = "month"  # contract Period of the threshold
+    summary: str = ""  # provision rules: what the rule says, in plain words
+    provision_ref: str = ""  # provision rules: the section that states this version
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -408,7 +439,58 @@ def build_versions(chunks: list[Chunk]) -> dict[str, list[Version]]:
     certified = _certified_dates()
     for key, rs in relief_readings(chunks, order, certified).items():
         out[key] = relief_versions(rs, order, start)
+    credit_ids = credit_chunk_ids(chunks)
+    for key, readings in provision_readings(chunks, order, start).items():
+        spec = PROVISIONS[key]
+        extra = credit_ids if spec.value_kind in ("credit", "withholding") else []
+        extra = extra + section_chunk_ids(chunks, spec.evidence_sections)
+        out[key] = provision_versions(key, readings, order, start, extra)
+    for a in asset_classes(chunks, certified):
+        out[allowance_key(a.cls)] = [allowance_version(a, start)]
     return out
+
+
+def allowance_version(a: AssetClass, start_of_law: date) -> Version:
+    """One version per class: no Act has changed a class's years since it was added."""
+    key = allowance_key(a.cls)
+    return Version(
+        rule_id=f"{RULES[key].id_prefix}-V1", rule_key=key, version=1, value=a.rate,
+        valid_from=max(a.start or start_of_law, start_of_law), valid_to=None, status="active",
+        source_document_id=a.document_id, source_chunk_id=a.chunk_id,
+        matched_text=f"Class {a.cls}: {a.description}; number of years: {a.years_text}",
+        evidence_chunk_ids=list(a.evidence),
+        value_kind="rate" if a.rate else "condition", summary=a.summary,
+        provision_ref="Fourth Schedule para 2(3)",
+    )  # fmt: skip
+
+
+def provision_versions(key: str, readings: list, order: dict[str, int], start_of_law: date,
+                       credit_ids: list[str]) -> list[Version]:  # fmt: skip
+    """Versions of a provision rule: one period per provision (s.83, s.83A(1), ...), in the
+    shared timeline. Each version cites the wording that created it."""
+    spec = PROVISIONS[key]
+    statements = [
+        Statement(key, i, r.start, r.end, r.primary.document_id, r.primary.chunk_id,
+                  r.primary.text)
+        for i, r in enumerate(readings) if r.start  # fmt: skip
+    ]
+    versions = build_timeline(statements, RULES[key], order, start_of_law)
+    for v in versions:
+        r = readings[v.value]
+        v.value_kind = spec.value_kind
+        v.value = r.rate
+        v.threshold = r.threshold
+        v.threshold_period = r.anchor.threshold_period
+        v.summary = provision_summary(r.anchor, r)
+        v.provision_ref = f"s.{r.anchor.section}({r.anchor.subsection})"
+        v.source_document_id, v.source_chunk_id = r.primary.document_id, r.primary.chunk_id
+        v.matched_text = r.primary.text
+        v.evidence_chunk_ids = list(dict.fromkeys(
+            [r.primary.chunk_id, *(w.chunk_id for w in r.wordings), *r.rate_chunk_ids,
+             *credit_ids]))  # fmt: skip
+    if versions and versions[-1].valid_to is not None:
+        versions[-1].status = "outdated"
+    return versions
 
 
 def _certified_dates() -> dict[str, date]:
@@ -445,6 +527,16 @@ def _gold(ground_truth_dir: Path) -> dict[str, list[dict]]:
     )
     for r in extra:  # the other Fifth Schedule para 2 reliefs
         value = float(r["value"]) if r["value_kind"] == "rate" else int(r["value"])
+        gold.setdefault(r["rule_key"], []).append(
+            {"value": value, "valid_from": r["valid_from"], "valid_to": r["valid_to"] or None,
+             "source": r["source_document_id"], "status": r["status"]}
+        )  # fmt: skip
+    extra = (
+        rows("provision_versions.csv")
+        if (ground_truth_dir / "provision_versions.csv").exists() else []
+    )  # fmt: skip
+    for r in extra:  # credits, withholding and deductions (sections of the Act)
+        value = float(r["rate_percent"]) if r["rate_percent"] else None
         gold.setdefault(r["rule_key"], []).append(
             {"value": value, "valid_from": r["valid_from"], "valid_to": r["valid_to"] or None,
              "source": r["source_document_id"], "status": r["status"]}
@@ -494,7 +586,13 @@ def score(versions: dict[str, list[Version]], ground_truth_dir: Path) -> dict:
 
 def _show(v: Version) -> str:
     to = v.valid_to.isoformat() if v.valid_to else "now       "
-    if v.value_kind == "rate":
+    if v.value_kind in ("credit", "condition"):
+        what = f"{v.value_kind} ({v.provision_ref})" + (
+            f" Rs. {v.threshold:,}" if v.threshold else "")
+    elif v.value_kind == "withholding":
+        what = (f"{v.value:g}%" if v.value is not None else "rate set by the CGIR") + (
+            f" above Rs. {v.threshold:,}/month" if v.threshold else "") + f" ({v.provision_ref})"
+    elif v.value_kind == "rate":
         what = f"{v.value:g}% (of the base)"
     elif v.value_kind == "cap":
         what = f"up to Rs. {v.value:,}"
@@ -525,6 +623,9 @@ def main(argv: list[str] | None = None) -> int:
         print()
     result = score(versions, COMPONENT_DIR / "ground_truth")
     for key in RULES:
+        if key not in result:
+            print(f"{key:32} no hand-verified versions yet")
+            continue
         r = result[key]
         bad = [f"V{c['version']}: {', '.join(c['wrong'])}" for c in r["checks"] if not c["exact"]]
         print(f"{key:32} {r['exact']}/{r['gold_versions']} versions exact"
