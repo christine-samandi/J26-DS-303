@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-DEFAULT_MODEL = "BAAI/bge-small-en-v1.5"
+DEFAULT_MODEL = "BAAI/bge-base-en-v1.5"  # measured better than bge-small (hybrid_ablation)
 # models trained with an instruction for the question side (none for the passages)
 QUERY_PREFIX = {
     "BAAI/bge-small-en-v1.5": "Represent this sentence for searching relevant passages: ",

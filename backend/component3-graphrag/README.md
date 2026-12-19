@@ -30,7 +30,7 @@ The models also enforce rules JSON Schema cannot express:
 | Ground truth | `ground_truth/` | ✅ rule versions (personal relief V1–V4, tax bands B1–B4, all verified; the six other Fifth Schedule reliefs in `relief_versions.csv`, to be verified); entity answer key (10 core chunks, 246 entities) |
 | Entity extraction (spaCy + regex) | `entity_recognition/` | ✅ Phase 2: 1,324 chunks, 10 entity types; blind P 0.97 / R 1.00, adjudicated P = R = 0.996 (10 core chunks) |
 | Knowledge graph + versioning (Neo4j) | `knowledge_graph/` | ✅ Phase 3: rule versions rebuilt from the Acts (35/35 exact: personal relief, tax bands, Fifth Schedule para 2(b)–(g) through the general relief engine; the PAYE/APIT credit, rent withholding and business deductions through provision rules; capital allowance rates for each asset class); graph builder |
-| Vector store (ChromaDB) + hybrid retrieval | `vector_store/` | 🔧 dense embeddings (sentence-transformers, `BAAI/bge-small-en-v1.5`) in ChromaDB; hybrid scoring written, thresholds being tuned on the real model |
+| Vector store (ChromaDB) + hybrid retrieval | `vector_store/` | ✅ dense embeddings (`BAAI/bge-base-en-v1.5`) in ChromaDB; dense flat-RAG baseline; hybrid GraphRAG measured by ablation (dense off by default, see below) |
 | Indexing cost vs LLM extraction | `evaluation/indexing_cost.py` | ✅ whole pipeline timed on all 7 Acts (~3 s, 0 tokens, deterministic); LLM baseline (Gemini) scored on the same gold chunks |
 | GraphRAG retrieval | `retrieval_api/` | ✅ Phase 4: text + graph neighbourhood + date filter, contract output, confidence (`C3_MODE=graphrag`) |
 
@@ -85,15 +85,32 @@ Neo4j Browser: http://localhost:7474 (user `neo4j`, password from `.env`).
 ```bash
 pip install -e ".[vector]"             # ChromaDB + sentence-transformers (downloads PyTorch, CPU)
 python -m vector_store.index           # embed every chunk into .chroma/ (first run downloads the
-                                       # model, ~130 MB; later runs embed only new/changed chunks)
+                                       # model, ~440 MB; later runs embed only new/changed chunks)
 python -m evaluation.dense_tuning      # how close each test question is to each rule ->
-                                       # data/evaluation/dense_tuning.csv (sets the thresholds)
+                                       # data/evaluation/dense_tuning.csv
+python -m evaluation.hybrid_ablation   # GraphRAG with and without dense vectors, all sets ->
+                                       # data/evaluation/hybrid_ablation.csv
 ```
-When the index is built, GraphRAG scores each chunk by word coverage and closeness in meaning
-(cosine of the embeddings), and a relief or provision rule can match a question that means it
-without naming it ("the untaxed part of my income" -> personal relief). The graph and the date
-filter still decide which version is returned. Without the index (or the `vector` extras)
-everything works as before. The model is `C3_EMBEDDING_MODEL` (default `BAAI/bge-small-en-v1.5`).
+GraphRAG can mix closeness in meaning into its text score (`C3_DENSE_WEIGHT`, 0..1: share of
+the dense cosine next to word coverage) and can let a relief or provision rule match a question
+that means it without naming it (`C3_MEANING_COSINE`: cosine of the question with the rule's own
+words). Both are **off by default**, because the ablation (bge-base, 20 Dec 2026) shows they add
+nothing on our question sets:
+
+| Set (answerable + out-of-scope) | Flat RAG BM25 | Flat RAG dense | GraphRAG text only | + dense 0.25 / 0.5 | + meaning gate 0.75 / 0.80 |
+|---|---|---|---|---|---|
+| dev (50 + 12): correct answer / refused | 8% evidence @1 / 0% | 22% / 0% | **100% / 100%** | 98% / 100% | 100% / 100% |
+| stress (12 + 4) | 8% / 0% | 25% / 0% | **100% / 100%** | 100% / 100% | 100% / 100% |
+| paraphrase (18 + 8, no rule words) | 0% / 0% | 6% / 0% | **0% / 100%** | 0% / 100% | 0% / 100% |
+
+(Flat RAG has no answer, only text: the first number is correct evidence @1.) Dense vectors beat
+BM25 as a flat retriever, but neither comes near the graph. Inside GraphRAG they cost one dev
+answer, and the meaning gate never fires: with bge-small and bge-base the correct rule was the
+closest one for only 9 of 18 paraphrases, and any cosine low enough to let them through also
+let out-of-scope questions through (`python -m evaluation.dense_tuning`). GraphRAG's weakness
+is everyday wording with no rule words: it refuses rather than answers wrongly. The model is
+`C3_EMBEDDING_MODEL` (default `BAAI/bge-base-en-v1.5`); without the index or the `vector`
+extras everything works as before.
 
 **Phase 3: rule versions and the knowledge graph**
 ```bash
