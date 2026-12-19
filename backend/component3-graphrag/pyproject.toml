@@ -35,6 +35,9 @@ vector = [
 llm = [
     "google-genai>=1.0",  # evaluation.indexing_cost --llm gemini (LLM extraction baseline)
 ]
+plots = [
+    "matplotlib>=3.8",  # evaluation.calibration reliability diagram
+]
 api = [
     "fastapi>=0.110",
     "uvicorn[standard]>=0.29",
@@ -46,7 +49,7 @@ dev = [
     "fastapi>=0.110",
 ]
 all = [
-    "component3-graphrag[ingest,nlp,graph,vector,api,dev]",
+    "component3-graphrag[ingest,nlp,graph,vector,plots,api,dev]",
 ]
 
 [tool.setuptools.packages.find]

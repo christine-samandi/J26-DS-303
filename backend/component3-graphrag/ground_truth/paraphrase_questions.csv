@@ -16,7 +16,7 @@ H14,"I paid a supplier two million rupees in notes over the counter. Can I count
 H15,I spent money fixing up the machinery in my workshop. How much of it can I write off this year?,2025-06-01,repairs_and_improvements,no repair / improvement words
 H16,Can the Facebook ads I ran for my shop be subtracted from my profit?,2025-06-01,marketing_expenses,no marketing / advertising words
 H17,My shop made less than it spent last year. Can I set that shortfall against this year's profit?,2025-06-01,business_losses,no loss / carry forward words
-H18,"I bought a delivery van for my trade. Can I write off part of its cost each year as it wears out?",2025-06-01,capital_allowances,no depreciation / capital allowance words
+H18,"I bought a delivery van for my trade. Can I write off part of its cost each year as it wears out?",2025-06-01,capital_allowance_class_2,no depreciation / capital allowance words; a van is Class 2 (relabelled 20 Dec: written before the class rules existed)
 N01,What is the VAT on a restaurant bill?,2025-06-01,none,another tax (not in the corpus)
 N02,How much stamp duty do I pay when I buy a house?,2025-06-01,none,another tax (not in the corpus)
 N03,What customs duty applies when I import a car?,2025-06-01,none,another tax (not in the corpus)

@@ -103,6 +103,10 @@ nothing on our question sets:
 | stress (12 + 4) | 8% / 0% | 25% / 0% | **100% / 100%** | 100% / 100% | 100% / 100% |
 | paraphrase (18 + 8, no rule words) | 0% / 0% | 6% / 0% | **0% / 100%** | 0% / 100% | 0% / 100% |
 
+(Paraphrase H18, "a delivery van ... write off part of its cost", was relabelled from the general
+capital allowance rule to Class 2 after this run: it was written before the class rules existed.
+With that label GraphRAG text only answers 1 of 18 paraphrases.)
+
 (Flat RAG has no answer, only text: the first number is correct evidence @1.) Dense vectors beat
 BM25 as a flat retriever, but neither comes near the graph. Inside GraphRAG they cost one dev
 answer, and the meaning gate never fires: with bge-small and bge-base the correct rule was the
@@ -294,13 +298,39 @@ curl -X POST http://localhost:8003/retrieve -H "Content-Type: application/json" 
 Invalid requests get `422` with the list of contract errors. Every response is validated
 against the output schema before it is sent.
 
-## Confidence levels (provisional — calibrated in Phase 5)
+## Confidence levels and calibration
 
-| Level | Score |
-|---|---|
-| high | ≥ 0.80 |
-| medium | 0.50 – 0.79 |
-| low | < 0.50 |
+| Level | Score | Suggested decision downstream |
+|---|---|---|
+| high | ≥ 0.80 | Pass |
+| medium | 0.50 – 0.79 | Regenerate / check |
+| low | < 0.50 | Human review |
+
+**Calibration** (proposal 3.4: "calibration curve against ground-truth correctness"):
+```bash
+pip install -e ".[plots]"
+python -m evaluation.calibration     # -> data/evaluation/calibration.json, calibration.png,
+                                     #    calibration_results.csv (every result, labelled)
+```
+Every result GraphRAG returns for the dev, stress and paraphrase questions (104 questions, up
+to 5 results each) is labelled correct when it is the expected rule and version in force on the
+question's date; any result for an out-of-scope question is wrong. Result (20 Dec 2026):
+
+| Confidence | Results | Mean confidence | Correct |
+|---|---|---|---|
+| 0.6 – 0.7 | 14 | 0.675 | 64% |
+| 0.7 – 0.8 | 30 | 0.746 | 70% |
+| 0.8 – 0.9 | 22 | 0.866 | 100% |
+| 0.9 – 1.0 | 11 | 0.981 | 100% |
+
+ECE (expected calibration error) **0.065**, Brier score 0.128. **High** confidence was right 33
+of 33 times; **medium** 30 of 44: the first result 30 of 31 times, while the 13 wrong ones are
+results ranked second or lower, mostly a related rule shown next to the one asked (rent relief
+next to tax deducted from rent; the general capital allowance rule next to an asset class). No
+result scored low: a question C3 cannot answer gets no result at all (refused), which is the
+signal for human review. The scores are slightly under-confident at the top and over-confident
+in the middle; the weights stay as they are (fitting them on these same questions would only
+measure the fit), and the held-out set will check them.
 
 ## Dependency groups
 
