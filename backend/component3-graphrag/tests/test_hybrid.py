@@ -80,7 +80,18 @@ def test_similarity_mixes_word_coverage_and_meaning():
     assert similarity(1.0, 1.0) == 1.0
 
 
-def test_a_paraphrase_is_found_through_its_meaning(data):
+@pytest.fixture
+def gate(monkeypatch):
+    """The meaning gate is off by default; these tests switch it on at cosine 0.8."""
+    monkeypatch.setattr(graph_backend, "MEANING_COSINE", 0.8)
+
+
+def test_meaning_gate_is_off_by_default(data):
+    assert graph_backend.MEANING_COSINE is None  # unless C3_MEANING_COSINE is set
+    assert _ask(data, PARAPHRASE, StubVectors(data.chunks)).results == []
+
+
+def test_a_paraphrase_is_found_through_its_meaning(data, gate):
     assert _ask(data, PARAPHRASE).results == []  # no shared words, no keyword
     out = _ask(data, PARAPHRASE, StubVectors(data.chunks))
     top = out.results[0]
@@ -91,12 +102,12 @@ def test_a_paraphrase_is_found_through_its_meaning(data):
     assert {r.rule_key for r in out.results} == {"personal_relief"}
 
 
-def test_meaning_alone_does_not_answer_an_unrelated_question(data):
+def test_meaning_alone_does_not_answer_an_unrelated_question(data, gate):
     out = _ask(data, UNRELATED, StubVectors(data.chunks))
     assert out.results == [] and "NO_MATCH" in out.warnings
 
 
-def test_dates_still_decide_the_version(data):
+def test_dates_still_decide_the_version(data, gate):
     data.vectors = StubVectors(data.chunks)
     try:
         req = RetrievalRequest(schema_version="1.0.0", request_id="t", query_text=PARAPHRASE,
