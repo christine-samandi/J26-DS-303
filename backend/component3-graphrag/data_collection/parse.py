@@ -58,6 +58,8 @@ def parse_corpus(raw_dir: Path, out_dir: Path, only: str | None = None) -> list[
     for doc_id, row in sorted(manifest.items()):
         if only and doc_id != only:
             continue
+        if registry.get(doc_id).document_type == "notice":  # parsed by data_collection.notices
+            continue
         pdf = raw_dir / row.filename
         parsed = parse_pdf(pdf, doc_id)
         if parsed.sha256 != row.sha256:

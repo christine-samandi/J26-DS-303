@@ -43,7 +43,8 @@ def _all_ok(content: bytes = FAKE_PDF) -> FakeSession:
 
 
 def test_registry_has_the_full_act_series_in_order():
-    ids = [d.document_id for d in load_registry().documents]
+    acts = [d for d in load_registry().documents if d.document_type != "notice"]
+    ids = [d.document_id for d in acts]
     assert ids == [
         "DOC-IRA-2017",
         "DOC-IRA-AMEND-10-2021",
@@ -53,8 +54,14 @@ def test_registry_has_the_full_act_series_in_order():
         "DOC-IRA-AMEND-02-2025",
         "DOC-IRA-AMEND-11-2026",
     ]
-    dates = [d.certified_date for d in load_registry().documents]
+    dates = [d.certified_date for d in acts]
     assert dates == sorted(dates)
+
+
+def test_registry_has_one_ird_notice_per_amendment_for_individuals():
+    notices = [d for d in load_registry().documents if d.document_type == "notice"]
+    assert [d.certified_date.year for d in notices] == [2020, 2022, 2023, 2025, 2026]
+    assert all(d.act_number is None and "Notice" in d.title for d in notices)
 
 
 def test_all_documents_come_from_the_ird_website():

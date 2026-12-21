@@ -1,5 +1,5 @@
 {
-  "description": "C3 regulatory corpus: the complete Inland Revenue Act No. 24 of 2017 series as listed on the Inland Revenue Department's Acts page (https://www.ird.gov.lk/en/publications/sitepages/acts.aspx), checked 2026-10-12: the principal Act and all six amendment Acts (English). The PP1 evaluation covers two rules (personal relief; individual income tax bands), which are changed only by the 2017 Act and Amendments No. 10 of 2021, No. 45 of 2022 and No. 2 of 2025; the other amendments are in the corpus for completeness and as realistic distractors for retrieval. operative_from is null where different sections take effect on different dates.",
+  "description": "C3 regulatory corpus: the complete Inland Revenue Act No. 24 of 2017 series as listed on the Inland Revenue Department's Acts page (https://www.ird.gov.lk/en/publications/sitepages/acts.aspx), checked 2026-10-12: the principal Act and all six amendment Acts (English). The PP1 evaluation covers two rules (personal relief; individual income tax bands), which are changed only by the 2017 Act and Amendments No. 10 of 2021, No. 45 of 2022 and No. 2 of 2025; the other amendments are in the corpus for completeness and as realistic distractors for retrieval. operative_from is null where different sections take effect on different dates. IRD notices (document_type notice, added 2026-12-22): the five 'Notice to Taxpayers' that explain each amendment's changes for individuals. They are guidance, not law: certified_date is the notice's date, and they are linked to the rules they explain, never used as rule versions.",
   "documents": [
     {
       "document_id": "DOC-IRA-2017",
@@ -77,6 +77,61 @@
       "url": "https://www.ird.gov.lk/en/publications/Acts_Income%20Tax_2017/IR_Act_No_11-2026_E.pdf",
       "filename": "IRA_AMEND_11_2026_E.pdf",
       "relevance": "Outside PP1 rules (checked): s.36 changes First Schedule para 1(2)(a) gains rate 10% to 15%, not the para 1(1) bands; ss.5 and 40 change qualifying payments (Fifth Schedule para 1), not personal relief"
+    },
+    {
+      "document_id": "DOC-IRD-PN-IT-2020-04",
+      "title": "IRD Notice to the Individuals PN/IT/2020-04",
+      "document_type": "notice",
+      "act_number": null,
+      "certified_date": "2020-05-06",
+      "operative_from": null,
+      "url": "https://www.ird.gov.lk/en/Lists/Latest%20News%20%20Notices/Attachments/243/IIT06052020_E.pdf",
+      "filename": "IRD_PN_IT_2020-04_E.pdf",
+      "relevance": "Explains the 2020 changes for individuals (personal relief, tax rates, APIT) later enacted by Act No. 10 of 2021"
+    },
+    {
+      "document_id": "DOC-IRD-PN-IT-2022-03",
+      "title": "IRD Notice to Taxpayers PN/IT/2022-03",
+      "document_type": "notice",
+      "act_number": null,
+      "certified_date": "2022-12-15",
+      "operative_from": null,
+      "url": "https://www.ird.gov.lk/en/Lists/Latest%20News%20%20Notices/Attachments/479/PN_IT_2022-03_15122022_E.pdf",
+      "filename": "IRD_PN_IT_2022-03_E.pdf",
+      "relevance": "Explains Act No. 45 of 2022: mandatory APIT (s.83A(1A)) and WHT/AIT from 2023-01-01, reliefs, rates"
+    },
+    {
+      "document_id": "DOC-IRD-PN-IT-2023-02",
+      "title": "IRD Notice to Taxpayers PN/IT/2023-02",
+      "document_type": "notice",
+      "act_number": null,
+      "certified_date": "2023-05-11",
+      "operative_from": null,
+      "url": "https://www.ird.gov.lk/en/Lists/Latest%20News%20%20Notices/Attachments/508/PN_IT_2023-02_11052023_E.pdf",
+      "filename": "IRD_PN_IT_2023-02_E.pdf",
+      "relevance": "Explains Act No. 4 of 2023: cash payments not deductible, s.10(2A), from 2023-05-08"
+    },
+    {
+      "document_id": "DOC-IRD-PN-IT-2025-01",
+      "title": "IRD Notice to the Taxpayers PN/IT/2025-01",
+      "document_type": "notice",
+      "act_number": null,
+      "certified_date": "2025-03-26",
+      "operative_from": null,
+      "url": "https://www.ird.gov.lk/en/Lists/Latest%20News%20%20Notices/Attachments/666/PN_IT_2025-01_26032025_E.pdf",
+      "filename": "IRD_PN_IT_2025-01_E.pdf",
+      "relevance": "Explains Act No. 2 of 2025: personal relief Rs. 1,800,000 and tax rates from 2025-04-01"
+    },
+    {
+      "document_id": "DOC-IRD-SEC-PN-IT-2026-02",
+      "title": "IRD Notice to the Taxpayers SEC/PN/IT/2026/02",
+      "document_type": "notice",
+      "act_number": null,
+      "certified_date": "2026-06-08",
+      "operative_from": null,
+      "url": "https://www.ird.gov.lk/en/Lists/Latest%20News%20%20Notices/Attachments/794/SEC_PN_IT_2026-02_E.pdf",
+      "filename": "IRD_SEC_PN_IT_2026-02_E.pdf",
+      "relevance": "Explains Act No. 11 of 2026, incl. s.10(2A) changes and no return for employees whose only income is APIT-taxed employment income"
     }
   ]
 }
