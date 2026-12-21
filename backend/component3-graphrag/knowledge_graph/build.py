@@ -23,6 +23,11 @@ Graph model (relation names follow the retrieval contract's `Relation` list):
     (:RuleVersion)-[:HAS_BAND]->(:Band)             tax-table rows
     (:RuleVersion)-[:APPLIES_TO]->(:TaxpayerCategory)
     (:Document)-[:AMENDS]->(:Rule)                  which Acts changed the rule
+    (:Guidance)-[:EXPLAINS]->(:RuleVersion)         an IRD notice item explaining a version
+    (:Guidance)-[:PART_OF]->(:Document)             (guidance, not law; never in graph_path)
+
+IRD notices (data/processed/notices, from data_collection.notices) are linked to the versions
+they explain by knowledge_graph.guidance.
 """
 
 from __future__ import annotations
@@ -36,6 +41,7 @@ from collections import Counter
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from knowledge_graph.guidance import guidance_rows
 from knowledge_graph.versions import RULES, Version, build_versions
 
 LEXICON_LABELS = {"RELIEF", "DEDUCTION", "EXEMPTION", "INCOME_TYPE", "TAXPAYER_CATEGORY"}
@@ -115,7 +121,8 @@ def known_documents(documents: list, until: date | None = None) -> list:
     return [d for d in documents if until is None or d.certified_date <= until]
 
 
-def graph_rows(chunks: list[dict], versions: dict[str, list[Version]], documents: list) -> dict:
+def graph_rows(chunks: list[dict], versions: dict[str, list[Version]], documents: list,
+               notices: list[dict] | None = None) -> dict:  # fmt: skip
     """Everything the graph holds, as plain rows (no database needed: easy to test)."""
     known_segments = {c["segment_id"] for c in chunks}
     leads = {
@@ -131,6 +138,7 @@ def graph_rows(chunks: list[dict], versions: dict[str, list[Version]], documents
     rows: dict[str, list[dict]] = {k: [] for k in (
         "documents", "provisions", "chunks", "amends", "refers_to", "mentions",
         "rules", "versions", "defined_in", "supersedes", "bands", "applies_to", "rule_amended_by",
+        "guidance",
     )}  # fmt: skip
 
     for d in documents:
@@ -213,6 +221,10 @@ def graph_rows(chunks: list[dict], versions: dict[str, list[Version]], documents
                 rows["rule_amended_by"].append(
                     {"rule_key": key, "document_id": v.source_document_id, "rule_id": v.rule_id}
                 )
+    if notices:
+        known = {d.document_id for d in documents}
+        flat = [v.to_dict() for vs in versions.values() for v in vs]
+        rows["guidance"] = [g for g in guidance_rows(notices, flat) if g["document_id"] in known]
     return rows
 
 
@@ -225,6 +237,7 @@ CONSTRAINTS = [
     "CREATE CONSTRAINT rule_key IF NOT EXISTS FOR (n:Rule) REQUIRE n.rule_key IS UNIQUE",
     "CREATE CONSTRAINT rule_id IF NOT EXISTS FOR (n:RuleVersion) REQUIRE n.rule_id IS UNIQUE",
     "CREATE CONSTRAINT band_id IF NOT EXISTS FOR (n:Band) REQUIRE n.band_id IS UNIQUE",
+    "CREATE CONSTRAINT guidance_id IF NOT EXISTS FOR (n:Guidance) REQUIRE n.chunk_id IS UNIQUE",
 ]
 
 WRITES = [
@@ -263,6 +276,13 @@ WRITES = [
     ("applies_to", """MATCH (v:RuleVersion {rule_id: r.rule_id})
         MERGE (t:TaxpayerCategory {name: r.category})
         MERGE (v)-[:APPLIES_TO]->(t)"""),
+    ("guidance", """MATCH (v:RuleVersion {rule_id: r.rule_id})
+        MATCH (d:Document {document_id: r.document_id})
+        MERGE (g:Guidance {chunk_id: r.chunk_id})
+        SET g.reference = r.reference, g.published_date = r.published_date, g.item = r.item,
+            g.heading = r.heading, g.text = r.text, g.page_start = r.page_start
+        MERGE (g)-[:EXPLAINS]->(v)
+        MERGE (g)-[:PART_OF]->(d)"""),
     ("rule_amended_by", """MATCH (d:Document {document_id: r.document_id})
         MATCH (u:Rule {rule_key: r.rule_key})
         MERGE (d)-[x:AMENDS]->(u) SET x.rule_id = r.rule_id"""),
@@ -311,7 +331,9 @@ def main(argv: list[str] | None = None) -> int:
     started = time.perf_counter()
     parsed = [c for c in load_chunks(settings.processed_dir) if c.document_id in doc_ids]
     versions = build_versions(parsed)
-    rows = graph_rows(chunks, versions, documents)
+    from data_collection.notices import load_notices
+
+    rows = graph_rows(chunks, versions, documents, load_notices(settings.processed_dir))
     if args.until:
         print(f"Acts certified on or before {args.until}: " + ", ".join(sorted(doc_ids)))
     print(summary(rows))

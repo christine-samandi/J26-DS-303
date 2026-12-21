@@ -197,6 +197,105 @@
       "title": "GraphEdge",
       "type": "object"
     },
+    "Guidance": {
+      "additionalProperties": false,
+      "description": "IRD guidance (a notice or circular) that explains a rule version. Not law: the rule's\nvalues and dates always come from `source` (the Act).",
+      "properties": {
+        "document_id": {
+          "pattern": "^DOC-[A-Z0-9_-]+$",
+          "title": "Document Id",
+          "type": "string"
+        },
+        "document_title": {
+          "minLength": 1,
+          "title": "Document Title",
+          "type": "string"
+        },
+        "document_type": {
+          "enum": [
+            "act",
+            "amendment_act",
+            "gazette",
+            "circular",
+            "notice",
+            "guide"
+          ],
+          "title": "Document Type",
+          "type": "string"
+        },
+        "reference": {
+          "description": "The notice's number, e.g. PN/IT/2025-01.",
+          "minLength": 1,
+          "title": "Reference",
+          "type": "string"
+        },
+        "published_date": {
+          "format": "date",
+          "title": "Published Date",
+          "type": "string"
+        },
+        "item": {
+          "description": "Numbered item of the notice; '0' = its opening text.",
+          "minLength": 1,
+          "title": "Item",
+          "type": "string"
+        },
+        "heading": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Heading"
+        },
+        "chunk_id": {
+          "pattern": "^CHUNK-[A-Z0-9_-]+$",
+          "title": "Chunk Id",
+          "type": "string"
+        },
+        "text": {
+          "description": "Verbatim text of the item.",
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "citation": {
+          "description": "Ready-to-display citation, marked as guidance.",
+          "minLength": 1,
+          "title": "Citation",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "document_id",
+        "document_title",
+        "document_type",
+        "reference",
+        "published_date",
+        "item",
+        "chunk_id",
+        "text",
+        "citation"
+      ],
+      "title": "Guidance",
+      "type": "object"
+    },
     "MatchedEntity": {
       "additionalProperties": false,
       "properties": {
@@ -530,6 +629,22 @@
         },
         "evidence": {
           "$ref": "#/$defs/Evidence"
+        },
+        "guidance": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Guidance"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "IRD notices that explain this rule version (not law).",
+          "title": "Guidance"
         }
       },
       "required": [

@@ -369,7 +369,10 @@ def _load_data(source: str):
     from retrieval_api.graph_backend import from_rows, load_vectors
 
     versions = build_versions(load_chunks(settings.processed_dir))
-    data = from_rows(graph_rows(chunks, versions, load_registry().documents))
+    from data_collection.notices import load_notices
+
+    data = from_rows(graph_rows(chunks, versions, load_registry().documents,
+                                load_notices(settings.processed_dir)))  # fmt: skip
     data.vectors = load_vectors()
     return chunks, data
 

@@ -170,6 +170,14 @@ class _FakeDriver:
         if "AS direct" in query:
             return [{"rule_key": "personal_relief", "direct": ["CHUNK-IRA-2017-SCH5-P002"],
                      "near": []}], None, None  # fmt: skip
+        if "EXPLAINS" in query:
+            return [{"rule_id": "RULE-PERSONAL_RELIEF-V1", "document_id": "DOC-IRD-PN-IT-2020-04",
+                     "title": "IRD Notice to the Individuals PN/IT/2020-04",
+                     "document_type": "notice", "url": "https://x",
+                     "g": {"chunk_id": "CHUNK-IRD-PN-IT-2020-04-N002", "reference": "PN/IT/2020-04",
+                           "published_date": "2020-05-06", "item": "2", "heading": "Reliefs",
+                           "text": "Personal relief ... Rs. 500,000", "page_start": 2}}
+                    ], None, None  # fmt: skip
         return [{"chunk_id": "CHUNK-IRA-2017-SCH5-P002",
                  "text": "the personal relief of Rs. 500,000"}], None, None  # fmt: skip
 
@@ -179,3 +187,5 @@ def test_loading_from_neo4j_records():
     assert data.versions[0]["valid_from"] == date(2018, 4, 1)
     (top,) = _ask(data, "personal relief", "2020-01-01").results
     assert top.source.citation.startswith("Inland Revenue Act, No. 24 of 2017, Fifth Schedule")
+    (note,) = top.guidance
+    assert note.reference == "PN/IT/2020-04" and note.citation.endswith("Guidance, not law.")

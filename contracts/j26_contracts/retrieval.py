@@ -313,6 +313,23 @@ class Evidence(ContractModel):
     matched_entities: list[MatchedEntity] | None = None
 
 
+class Guidance(ContractModel):
+    """IRD guidance (a notice or circular) that explains a rule version. Not law: the rule's
+    values and dates always come from `source` (the Act)."""
+
+    document_id: DocumentId
+    document_title: NonEmptyStr
+    document_type: DocumentType
+    reference: NonEmptyStr = Field(description="The notice's number, e.g. PN/IT/2025-01.")
+    published_date: date
+    item: NonEmptyStr = Field(description="Numbered item of the notice; '0' = its opening text.")
+    heading: str | None = None
+    chunk_id: ChunkId
+    text: NonEmptyStr = Field(description="Verbatim text of the item.")
+    citation: NonEmptyStr = Field(description="Ready-to-display citation, marked as guidance.")
+    url: str | None = None
+
+
 class RetrievedRule(ContractModel):
     rank: Annotated[int, Field(ge=1)]
     rule_id: RuleId = Field(description="ID of this specific version of the rule.")
@@ -326,6 +343,9 @@ class RetrievedRule(ContractModel):
     validity: Validity
     confidence: Confidence
     evidence: Evidence
+    guidance: list[Guidance] | None = Field(
+        default=None, description="IRD notices that explain this rule version (not law)."
+    )
 
 
 class Metadata(ContractModel):

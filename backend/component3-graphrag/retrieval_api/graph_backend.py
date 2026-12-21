@@ -36,6 +36,7 @@ from j26_contracts.retrieval import (
     ConfidenceComponents,
     Evidence,
     GraphEdge,
+    Guidance,
     MatchedEntity,
     Metadata,
     Money,
@@ -49,6 +50,7 @@ from j26_contracts.retrieval import (
     Validity,
 )
 from knowledge_graph import capital_allowances as allowances
+from knowledge_graph.guidance import citation as guidance_citation
 from knowledge_graph.provisions import PROVISIONS
 from knowledge_graph.reliefs import RELIEFS
 from retrieval_api.lexical import LexicalIndex, tokens
@@ -96,6 +98,7 @@ class GraphData:
     neighbourhood: dict[str, dict[str, set[str]]]  # rule_key -> {"direct": ..., "near": ...}
     corpus_version: str
     vectors: object | None = None  # vector_store.index.VectorIndex, when built
+    guidance: dict[str, list[dict]] = field(default_factory=dict)  # rule_id -> IRD notice items
     index: LexicalIndex = field(init=False)
 
     def __post_init__(self):
@@ -128,6 +131,18 @@ RETURN r.rule_key AS rule_key, collect(DISTINCT e.chunk_id) AS direct,
        collect(DISTINCT n.chunk_id) AS near
 """
 CHUNKS_QUERY = "MATCH (c:Chunk) RETURN c.chunk_id AS chunk_id, c.text AS text"
+GUIDANCE_QUERY = """
+MATCH (g:Guidance)-[:EXPLAINS]->(v:RuleVersion), (g)-[:PART_OF]->(d:Document)
+RETURN v.rule_id AS rule_id, g {.*} AS g, d.document_id AS document_id, d.title AS title,
+       d.document_type AS document_type, d.url AS url
+"""
+
+
+def _guidance_by_version(rows: list[dict]) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for r in sorted(rows, key=lambda r: (str(r["published_date"]), r["chunk_id"])):
+        out.setdefault(r["rule_id"], []).append(r)
+    return out
 
 
 def _native(value):
@@ -159,6 +174,10 @@ def from_neo4j(driver) -> GraphData:
         )  # fmt: skip
     hood, _, _ = driver.execute_query(NEIGHBOURHOOD_QUERY)
     chunks, _, _ = driver.execute_query(CHUNKS_QUERY)
+    notes, _, _ = driver.execute_query(GUIDANCE_QUERY)
+    guidance = [{k: _native(x) for k, x in r["g"].items()} | {
+        "rule_id": r["rule_id"], "document_id": r["document_id"], "document_title": r["title"],
+        "document_type": r["document_type"], "url": r["url"]} for r in notes]  # fmt: skip
     return GraphData(
         versions=versions,
         chunks={c["chunk_id"]: {"text": c["text"]} for c in chunks},
@@ -168,6 +187,7 @@ def from_neo4j(driver) -> GraphData:
         },
         corpus_version=f"neo4j:{len({v['doc']['document_id'] for v in versions})}-acts-with-rules"
         f":{len(chunks)}-chunks",
+        guidance=_guidance_by_version(guidance),
     )
 
 
@@ -209,7 +229,8 @@ def from_rows(rows: dict) -> GraphData:
         provisions = {seg for cid, seg in links if cid in h["direct"]}
         h["near"] = {cid for cid, seg in links_with_refs if seg in provisions} - h["direct"]
     return GraphData(versions, {k: {"text": c["text"]} for k, c in chunks.items()}, hood,
-                     f"rows:{len(chunks)}-chunks")  # fmt: skip
+                     f"rows:{len(chunks)}-chunks",
+                     guidance=_guidance_by_version(rows.get("guidance", [])))  # fmt: skip
 
 
 @cache
@@ -487,7 +508,18 @@ def _entities(text: str) -> tuple[list[MatchedEntity], float]:
     )
 
 
-def _result(v: dict, match: Match, day: date) -> RetrievedRule:
+def _guidance(rows: list[dict]) -> list[Guidance] | None:
+    """IRD notice items explaining this version, oldest first (None when there are none)."""
+    return [Guidance(
+        document_id=g["document_id"], document_title=g["document_title"],
+        document_type=g["document_type"], reference=g["reference"],
+        published_date=g["published_date"], item=g["item"], heading=g.get("heading"),
+        chunk_id=g["chunk_id"], text=g["text"], citation=guidance_citation(g), url=g.get("url"),
+    ) for g in rows] or None  # fmt: skip
+
+
+def _result(v: dict, match: Match, day: date,
+            guidance: list[dict] | None = None) -> RetrievedRule:  # fmt: skip
     in_force = v["valid_from"] <= day and (v["valid_to"] is None or day <= v["valid_to"])
     entities, extraction = _entities(v["matched_text"])
     c = v["chunk"]
@@ -528,6 +560,7 @@ def _result(v: dict, match: Match, day: date) -> RetrievedRule:
             graph_path=path,
             matched_entities=entities or None,
         ),  # fmt: skip
+        guidance=_guidance(guidance or []),
     )
 
 
@@ -556,7 +589,8 @@ def retrieve(req: RetrievalRequest, data: GraphData | None = None) -> RetrievalO
         matches = _rule_matches(req, data)
         pool = [v for v in data.versions if v["rule_key"] in matches and _applies(v, req)]
 
-    results = [_result(v, matches[v["rule_key"]], day) for v in pool]
+    results = [_result(v, matches[v["rule_key"]], day, data.guidance.get(v["rule_id"]))
+               for v in pool]  # fmt: skip
     results.sort(key=lambda r: (not r.validity.in_force_on_as_of_date,
                                 -matches[r.rule_key].relevance, r.rule_key or "",
                                 r.validity.valid_from))  # fmt: skip

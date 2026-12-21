@@ -51,3 +51,12 @@ Any schema change must be reviewed by all components that depend on it.
 - **Reason:** Supervisor asked for tax deductions/reliefs (e.g. a solar panel installation). C2 now reads invoices, receipts and quotations so C1/C3 can decide relief eligibility from the line items; C2 itself decides nothing about relief.
 - **Compatibility:** Payslips and bank statements still return `schema_version: "0.1"` with exactly the same fields, so C1's current check (`schema_version == "0.1"`, payslip only) keeps working. Invoices, receipts and quotations return `"0.2"`. A `quotation` is a price offer, not proof of spending.
 - **Review needed from:** Fernando W I C S (C1), Elvitigala C S (C3), De Zoysa K R D P (C4).
+
+## retrieval_output — v1.0.0 + optional `guidance` (additive)
+
+- **Date:** 2026-12-22
+- **Author:** Elvitigala C S (C3)
+- **Change:** `RetrievedRule` gets an optional `guidance` list (new model `Guidance`): the IRD notices that explain that rule version, each with its reference (e.g. `PN/IT/2025-01`), date, item number and heading, verbatim text, chunk id and a ready-made citation ending "Guidance, not law."
+- **Reason:** The TAF and proposal promise IRD notices and circulars in C3's knowledge base. Notices explain the Acts in plain words, so C1 can quote them beside the legal citation. Values, dates and `source` still come only from the Acts.
+- **Compatibility:** Optional and `null`/absent when no notice explains the rule. C1 and C4 need no change and can ignore it. `schema_version` stays `1.0.0` (additive, like the earlier `null` change). Anyone validating C3 output against an older checkout of `contracts/` should pull first, because unknown fields are rejected.
+- **Review needed from:** Fernando W I C S (C1), De Zoysa K R D P (C4).

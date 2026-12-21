@@ -26,7 +26,7 @@ The models also enforce rules JSON Schema cannot express:
 | Part | Folder | Status |
 |---|---|---|
 | Contract + mock API | `retrieval_api/`, `contracts/j26_contracts/` | ✅ v1.0.0 (mock mode, Pydantic-validated) |
-| Data acquisition + PDF parsing | `data_collection/` | ✅ Phase 1 (full Act series: 2017 Act + 6 amendments; parser tuned on the real PDFs: 379/379 sections, all 6 schedules) |
+| Data acquisition + PDF parsing | `data_collection/` | ✅ Phase 1 (full Act series: 2017 Act + 6 amendments; parser tuned on the real PDFs: 379/379 sections, all 6 schedules) + 5 IRD notices to taxpayers (guidance, see below) |
 | Ground truth | `ground_truth/` | ✅ rule versions (personal relief V1–V4, tax bands B1–B4, all verified; the six other Fifth Schedule reliefs in `relief_versions.csv`, to be verified); entity answer key (10 core chunks, 246 entities) |
 | Entity extraction (spaCy + regex) | `entity_recognition/` | ✅ Phase 2: 1,324 chunks, 10 entity types; blind P 0.97 / R 1.00, adjudicated P = R = 0.996 (10 core chunks) |
 | Knowledge graph + versioning (Neo4j) | `knowledge_graph/` | ✅ Phase 3: rule versions rebuilt from the Acts (35/35 exact: personal relief, tax bands, Fifth Schedule para 2(b)–(g) through the general relief engine; the PAYE/APIT credit, rent withholding and business deductions through provision rules; capital allowance rates for each asset class); graph builder |
@@ -115,6 +115,39 @@ let out-of-scope questions through (`python -m evaluation.dense_tuning`). GraphR
 is everyday wording with no rule words: it refuses rather than answers wrongly. The model is
 `C3_EMBEDDING_MODEL` (default `BAAI/bge-base-en-v1.5`); without the index or the `vector`
 extras everything works as before.
+
+**IRD notices: guidance next to the law**
+```bash
+python -m data_collection.download     # the 5 notices are in the registry (document_type notice)
+python -m data_collection.notices      # split each notice into its numbered items ->
+                                       # data/processed/notices/
+python -m evaluation.guidance          # link accuracy + do the notices agree with the Acts?
+```
+Each time an amendment Act changes individual income tax, the Inland Revenue Department
+publishes a "Notice to Taxpayers" explaining it in plain words. C3 holds the five that explain
+the amendments for individuals: PN/IT/2020-04 (the 2020 changes), PN/IT/2022-03 (Act No. 45 of
+2022), PN/IT/2023-02 (Act No. 4 of 2023), PN/IT/2025-01 (Act No. 2 of 2025) and
+SEC/PN/IT/2026/02 (Act No. 11 of 2026). Act No. 14 of 2023 (provident and pension fund rates)
+has no such notice. The Acts themselves are the gazetted laws; separate Gazette issues
+(regulations) and IRD circulars are not in the corpus yet.
+
+Notices are **guidance, not law**: rule values and dates still come only from the Acts. Each
+notice item that explains one of C3's rules (64 items, 21 links) becomes a `Guidance` node
+linked to the rule version (`(:Guidance)-[:EXPLAINS]->(:RuleVersion)`), and C3's answers carry
+it in the optional `guidance` field, e.g. personal relief V4 with "IRD notice PN/IT/2025-01 of
+26.03.2025, item 1 (Personal Relief). Guidance, not law." Items about companies, TIN,
+registration or courts stay unlinked. Notices live apart from the Act chunks, so retrieval
+scores are unchanged.
+
+| Check (22 Dec 2026) | Result |
+|---|---|
+| Links vs hand-checked `ground_truth/notice_links.csv` | 21/21 right, 21/21 found (precision = recall = 1.00) |
+| Values stated in the notice agree with C3's values from the Acts | 15 of 16 (12 exactly; 3 pro rata for the split 2019/20 year, e.g. employment relief Rs. 525,000 = 700,000 × 9/12) |
+
+The one remaining link has no value in its text (quarterly AIT statements). The linking
+patterns were written while reading these five notices, so the link score shows the linker
+works on them; it is not an independent test. The value agreement is independent: the values
+come from the Acts, the notices are IRD's own statement of them.
 
 **Phase 3: rule versions and the knowledge graph**
 ```bash
