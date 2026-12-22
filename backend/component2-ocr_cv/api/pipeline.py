@@ -272,6 +272,10 @@ def analyse(img: np.ndarray, doc_id: str, lang: str = "auto", use_preprocessing:
                                    reason="the invoice totals did not add up in the processed readings; "
                                           "the plain page passes more checks")
             report["reading"] = reading
+    # Calibrated confidence (own method): the score shown to the user and to C1/C4 matches the
+    # accuracy measured on the dev documents. Unchanged when no calibration has been fitted.
+    from entity_extraction.calibration import calibrate_output
+    out = calibrate_output(out, report)
     out.processing_ms = int((time.time() - t0) * 1000)
     report["preprocessing"] = res.steps_applied if use_preprocessing else []
     report["engine"] = engine

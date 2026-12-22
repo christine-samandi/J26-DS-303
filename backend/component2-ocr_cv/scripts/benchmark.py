@@ -26,9 +26,12 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
+import cv2
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from api.pipeline import UnsupportedFile, analyse, available_languages, decode_upload  # noqa: E402
+from api.pipeline import (ROTATIONS, UnsupportedFile, _osd_rotation, analyse,  # noqa: E402
+                          available_languages, decode_upload)
 from ocr_engines.tesseract_engine import tokens_to_text  # noqa: E402
 from scripts.dataset import DATA, read_manifest  # noqa: E402
 from scripts.metrics import (FieldResult, cer_wer, expected_calibration_error,  # noqa: E402
@@ -50,9 +53,29 @@ def tesseract_lang(manifest_language: str, installed: List[str]) -> str:
 
 
 def run_one(img, engine: str, mode: str, lang: str, doc_id: str):
-    """One image through the full pipeline; keeps the tokens for CER/WER (Tesseract's for fusion)."""
-    out, _, tokens = analyse(img, doc_id, lang=lang, use_preprocessing=(mode == "pre"), engine=engine)
-    return out, tokens, out.processing_ms or 0
+    """One image through the full pipeline; keeps the tokens for CER/WER (Tesseract's for fusion).
+
+    Uses the same orientation fallback as the API (api/pipeline.py run_any_orientation): a page that
+    is not recognised is turned upright and read again, so a sideways photo is scored the way the API
+    actually processes it. Normal photos run exactly once; re-reading time is added to the latency."""
+    kw = dict(lang=lang, use_preprocessing=(mode == "pre"), engine=engine)
+    out, rep, tokens = analyse(img, doc_id, **kw)
+    ms = out.processing_ms or 0
+    if out.document_type == "unknown":
+        osd = _osd_rotation(img)
+        best = None
+        for a in ([osd] if osd else [90, 270, 180]):
+            o, rp, t = analyse(cv2.rotate(img, ROTATIONS[a]), doc_id, **kw)
+            ms += o.processing_ms or 0
+            if o.document_type != "unknown":
+                key = (len(o.extracted_fields), o.overall_confidence)
+                if best is None or key > best[0]:
+                    best = (key, o, t, rp)
+        if best:
+            out, tokens, rep = best[1], best[2], best[3]
+    # raw (uncalibrated) confidence per field, so scripts/calibrate.py can fit and check the calibration
+    raw = {k: v["raw"] for k, v in rep.get("calibration", {}).get("fields", {}).items()}
+    return out, tokens, ms, raw
 
 
 def summarise(results: List[FieldResult], images: List[dict]) -> dict:
@@ -116,7 +139,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         for engine in engines:
             for mode in modes:
-                out, tokens, ms = run_one(img, engine, mode, lang, r["doc_id"])
+                out, tokens, ms, raw_conf = run_one(img, engine, mode, lang, r["doc_id"])
                 pred = {f.field_name: (f.value, f.confidence, f.needs_review) for f in out.extracted_fields}
                 results = score_fields(pred, gt["fields"])
                 cer, wer = cer_wer(gt.get("full_text", ""), tokens_to_text(tokens))
@@ -130,8 +153,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                 image_rows.append(img_row)
                 for x in results:
                     field_rows.append({"image_file": r["image_file"], "doc_id": r["doc_id"], "engine": engine,
-                                       "mode": mode, "capture": r["capture"], "field": x.field, "status": x.status,
-                                       "confidence": x.confidence, "needs_review": x.needs_review,
+                                       "mode": mode, "capture": r["capture"], "split": r["split"],
+                                       "field": x.field, "status": x.status,
+                                       "confidence": x.confidence,
+                                       "raw_confidence": raw_conf.get(x.field, x.confidence),
+                                       "needs_review": x.needs_review,
                                        "predicted": x.predicted, "expected": x.expected})
                 for key in [(engine, mode, "all", "all"), (engine, mode, "capture", r["capture"]),
                             (engine, mode, "doc_type", r["doc_type"]), (engine, mode, "source", r.get("source", ""))]:
