@@ -50,6 +50,7 @@ from j26_contracts.retrieval import (
     Validity,
 )
 from knowledge_graph import capital_allowances as allowances
+from knowledge_graph import qualifying_payments as qualifying
 from knowledge_graph.guidance import citation as guidance_citation
 from knowledge_graph.provisions import PROVISIONS
 from knowledge_graph.reliefs import RELIEFS
@@ -82,9 +83,10 @@ KEYWORDS = {  # words that name a rule directly
                                     "tax payable", "tax on my", "tax do i pay"],
 } | {key: list(r.keywords) for key, r in RELIEFS.items()} | {
     key: list(p.keywords) for key, p in PROVISIONS.items()
-}  # fmt: skip
+} | {key: list(q.keywords) for key, q in qualifying.SPECS.items()}  # fmt: skip
+QUALIFYING = set(qualifying.SPECS)  # Fifth Schedule para 1: deducted, not reliefs
 CLASSES = {allowances.rule_key(cls): list(words) for cls, words in allowances.KEYWORDS.items()}
-GENERIC_RELIEF = ["relief", "allowance", "deduction", "qualifying payment"]  # any relief
+GENERIC_RELIEF = ["relief", "allowance", "deduction"]  # any relief
 DEFAULT_RELIEF = "personal_relief"  # what a bare "relief" means first: everyone gets it
 RATE_TYPES = {"tax_slab": {"tax_slab", "tax_rate"}}  # a slab rule also answers "tax_rate"
 
@@ -287,12 +289,18 @@ WORKS_FOR = re.compile(
     r"\b(?:for|at|with|by|from|in)\s+(?:a|an|the)\s+(?:[\w.&-]+\s+){0,2}?compan(?:y|ies)\b"
 )
 
+# "I donated to a charitable institution": the charity receives the gift; the donor is taxed
+DONATES_TO = re.compile(
+    r"\b(?:donat\w*|gave|give|gift\w*|contribut\w*)\b[^.?!]{0,40}?\b(?:to|for)\s+"
+    r"(?:a|an|the)\s+(?:[\w'.&-]+\s+){0,3}?(?:charit\w*|institution|trust|fund)\b"
+)
+
 
 def _asks_about_others(text: str) -> bool:
     """The question names only taxpayers who are not individuals ("tax rate for companies")."""
     from entity_recognition.extract import extract_entities
 
-    text = WORKS_FOR.sub(" ", text.lower())
+    text = DONATES_TO.sub(" ", WORKS_FOR.sub(" ", text.lower()))
     text = re.sub(r"\bcorporat(?:e|ion|ions)\b", "company", text)  # "corporate income tax"
     named = {e.value for e in extract_entities(text) if e.label == "TAXPAYER_CATEGORY"}
     return bool(named) and named <= NOT_INDIVIDUALS
@@ -345,6 +353,10 @@ def _rule_matches(req: RetrievalRequest, data: GraphData) -> dict[str, Match]:
             named.add(key)
             best.relevance = max(best.relevance, 0.9 if any(" " in k for k in hits) else 0.8)
             best.graph_match = best.graph_match or 0.6
+        elif key in QUALIFYING and any(_says(k, text, stems) for k, keys in
+                                       qualifying.GENERIC.items() if key in keys):  # fmt: skip
+            best.relevance = max(best.relevance, 0.65)  # "donations": each kind of donation
+            best.graph_match = best.graph_match or 0.6
         elif rule["rule_type"] == "relief" and any(_says(k, text, stems) for k in GENERIC_RELIEF):
             best.relevance = max(best.relevance, 0.7 if key == DEFAULT_RELIEF else 0.65)
             best.graph_match = best.graph_match or 0.6
@@ -352,10 +364,13 @@ def _rule_matches(req: RetrievalRequest, data: GraphData) -> dict[str, Match]:
             pass  # no keyword, but the question means what the rule's own text says
         elif rule["rule_type"] == "relief":  # a relief only when the question asks about one:
             continue  # "tax on lottery winnings" shares words with relief text, but is not one
-        elif key in PROVISIONS or key in CLASSES:  # likewise a credit or withholding rule: s.84
+        elif key in PROVISIONS or key in CLASSES or key in QUALIFYING:  # likewise a credit: s.84
             continue  # lists lottery winnings and "income tax" is in every section
         if best.relevance >= MIN_RELEVANCE:
             matches[key] = best
+    if named & QUALIFYING and not re.search(r"\bloss", text):  # "carry forward my donation":
+        named.discard("business_losses")  # the donation rule carries it, not business losses
+        matches.pop("business_losses", None)
     if named - set(CLASSES) - {"capital_allowances"}:  # "repairs to my shop building": the
         named -= set(CLASSES)  # repairs rule; the building is what was repaired, not bought
     if named:  # "relief for solar panels": the solar relief, not every relief

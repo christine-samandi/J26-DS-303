@@ -61,3 +61,11 @@ C02,What is the yearly depreciation rate for a laptop I purchased for my busines
 C03,How much capital allowance could I claim on a shop building I bought in 2019?,2019-06-01,capital_allowance_class_4,class 4 building (5%)
 C04,Capital allowance on a milking machine for my dairy in 2022,2022-06-01,capital_allowance_class_6,class 6 added 2021
 N12,I work in a building near the beach. Is there a capital gains tax on shares?,2025-06-01,none,class words without an asset cost
+D01,I donated to an elders home run by an approved charity. How much can I deduct in 2024?,2024-06-01,charity_donation,charity limit (V1)
+D02,Can I deduct a donation to a charitable institution in 2025?,2025-08-01,charity_donation,charity after Act 11/2026 (V2)
+D03,I donated money to a Government fund in 2025 but my income was too small. Can I carry it forward?,2025-09-01,government_donation,s.52(4) carry-forward (V2)
+D04,Is a donation to a local authority deductible in 2022?,2022-06-01,government_donation,donation to Government bodies (V1)
+D05,I helped set up a shop for a woman from a Samurdhi family. Can I deduct that in 2023?,2023-06-01,samurdhi_shop_contribution,Samurdhi shop (from 2021)
+D06,Can I deduct money I spent producing a film in 2024?,2024-06-01,film_cinema_expenditure,film production (from 2021)
+N13,I helped set up a shop for a woman from a Samurdhi family in 2020. Can I deduct it?,2020-06-01,none,1(d) starts 2021-04-01: must not answer
+N14,Is my monthly church offering tax deductible?,2025-06-01,none,not a qualifying payment (no keyword): must not answer

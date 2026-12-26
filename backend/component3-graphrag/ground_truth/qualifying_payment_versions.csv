@@ -1,0 +1,7 @@
+rule_key,version,value_kind,value,valid_from,valid_to,status,source_document_id,source_provision,verified,note
+charity_donation,V1,cap,75000,2018-04-01,2025-03-31,replaced,DOC-IRA-2017,Fifth Schedule para 1(a),pending,"individual: lesser of one-third of taxable income or Rs. 75,000 (2017 Act, para 1(a)(iia))"
+charity_donation,V2,cap,75000,2025-04-01,,active,DOC-IRA-AMEND-11-2026,Fifth Schedule para 1(a)(i),pending,"Act No. 11 of 2026 s.40 replaces item (i): also registered social service organisations giving health care, 'on or after April 1, 2025'; the limit is not changed"
+government_donation,V1,condition,,2018-04-01,2025-03-31,replaced,DOC-IRA-2017,Fifth Schedule para 1(b),pending,"donation to the Government, local authority, universities, Government funds etc.: deducted in full"
+government_donation,V2,condition,,2025-04-01,,active,DOC-IRA-AMEND-11-2026,s.52(4),pending,"Act No. 11 of 2026 s.5 inserts s.52(4): items (i) and (v) carried forward when assessable income is too small, years of assessment on or after April 1, 2025 (certified 03.06.2026, retrospective)"
+samurdhi_shop_contribution,V1,condition,,2021-04-01,,active,DOC-IRA-AMEND-10-2021,Fifth Schedule para 1(d),pending,"Act No. 10 of 2021 s.55(1)(b) inserts (d) 'with effect from April 1, 2021'"
+film_cinema_expenditure,V1,condition,,2021-04-01,,active,DOC-IRA-AMEND-10-2021,Fifth Schedule para 1(f),pending,"Act No. 10 of 2021 s.55(1)(b) inserts (f): expenditure incurred on or after April 1, 2021; limited to one third of taxable income, carried forward"

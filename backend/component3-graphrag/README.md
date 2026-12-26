@@ -245,8 +245,28 @@ deduction.
 
 A withdrawn relief has status `outdated`; asked about on a date it is not in force, the API
 returns no result and the warning `NO_RULE_IN_FORCE_ON_DATE` (with `include_history`, the
-version and its dates). Not yet covered: qualifying payments (para 1: donations) and
-exemptions (Third Schedule).
+version and its dates). Not yet covered: exemptions (Third Schedule).
+
+Qualifying payments (`knowledge_graph/qualifying_payments.py`): what an individual gives that
+s.52(1) deducts in arriving at taxable income (Fifth Schedule, paragraph 1), `rule_type:
+"deduction"`. Each version's start date ("with effect from April 1, 2021", "on or after April 1,
+2025") and the charity limit ("Rupees seventy five thousand") are read from the Acts; a version
+ends the day before the next starts.
+
+| Rule key | Version | Provision | What | In force |
+|---|---|---|---|---|
+| `charity_donation` | V1 | Fifth Schedule para 1(a) | donation to an approved charity, up to one-third of taxable income or Rs. 75,000 (`values.cap`) | 2018-04-01 .. 2025-03-31 |
+| | V2 | para 1(a)(i), Act No. 11 of 2026 s.40 | also registered social service organisations providing health care; same limit | 2025-04-01 .. now |
+| `government_donation` | V1 | para 1(b) | donation to the Government, a local authority, a university, a Government fund...: in full | 2018-04-01 .. 2025-03-31 |
+| | V2 | s.52(4), Act No. 11 of 2026 s.5 | what the year's income cannot absorb (Government, Government funds) is carried forward | 2025-04-01 .. now |
+| `samurdhi_shop_contribution` | V1 | para 1(d), Act No. 10 of 2021 | contribution to set up a shop for a woman from a Samurdhi family | 2021-04-01 .. now |
+| `film_cinema_expenditure` | V1 | para 1(f), Act No. 10 of 2021 | film production, new or upgraded cinema, up to one-third of taxable income, carried forward | 2021-04-01 .. now |
+
+Paragraphs 1(c) and 1(e) are for public corporations and banks, so they are not modelled. A
+question names a payment by its words ("charity", "Government fund", "Samurdhi", "film"); a
+bare "donation" or "qualifying payment" returns each kind. Giving to a charity is not a question
+about a charity's tax: "I donated to a charitable institution" is answered for the donor.
+IRD notices PN/IT/2020-04 (item 3) and SEC/PN/IT/2026/02 (item 4) are attached as guidance.
 
 **Adding a newly published Act** (no full rebuild; see `DEMO.md`)
 ```bash

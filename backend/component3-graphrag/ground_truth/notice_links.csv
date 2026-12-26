@@ -20,3 +20,6 @@ DOC-IRD-PN-IT-2025-01,1,RULE-PERSONAL_RELIEF-V4,pending,"Rs. 1,800,000 from Y/A 
 DOC-IRD-PN-IT-2025-01,2,RULE-INDIVIDUAL_SLABS-V4,pending,"rates from 01.04.2025: 1,000,000 at 6% then 500,000 bands at 18-36%"
 DOC-IRD-SEC-PN-IT-2026-02,2,RULE-LARGE_CASH_PAYMENTS-V1,pending,"Act 11/2026: cash deposited into the payee's account also allowed (from 08.05.2023); Government and banks excepted"
 DOC-IRD-SEC-PN-IT-2026-02,12,RULE-EMPLOYMENT_WITHHOLDING_CREDIT-V3,pending,"no return needed when the only income is employment income fully under APIT (from 01.04.2025)"
+DOC-IRD-PN-IT-2020-04,3,RULE-CHARITY_DONATION-V1,pending,"Qualifying payments: approved charity, one third of taxable income or Rs. 75,000"
+DOC-IRD-PN-IT-2020-04,3,RULE-GOVERNMENT_DONATION-V1,pending,"Qualifying payments: donations to the Government and Government funds"
+DOC-IRD-SEC-PN-IT-2026-02,4,RULE-GOVERNMENT_DONATION-V2,pending,"Donation to Government and Government Funds: carry-forward under the new s.52(4) (Act No. 11 of 2026)"

@@ -132,6 +132,14 @@ def gold_versions(gt_dir: Path) -> list[GoldVersion]:
         for r in (_rows(gt_dir / "relief_versions.csv")
                   if (gt_dir / "relief_versions.csv").exists() else [])
     ]  # fmt: skip
+    reliefs += [  # qualifying payments (Fifth Schedule para 1): amendments cite the 2017 numbering
+        GoldVersion(r["rule_key"], r["version"], int(r["value"]) if r["value"] else None,
+                    _d(r["valid_from"]), _d(r["valid_to"]), r["source_document_id"],
+                    r["source_provision"], r["value_kind"],
+                    principal_numbering=r["source_document_id"] != "DOC-IRA-2017")
+        for r in (_rows(gt_dir / "qualifying_payment_versions.csv")
+                  if (gt_dir / "qualifying_payment_versions.csv").exists() else [])
+    ]  # fmt: skip
     provisions = [
         GoldVersion(r["rule_key"], r["version"],
                     float(r["rate_percent"]) if r["rate_percent"] else None,

@@ -59,6 +59,11 @@ TOPICS: dict[str, Topic] = {
     "large_cash_payments": Topic(r".", r"section 10\s*\(2A\)"),
     "repairs_and_improvements": Topic(r"deduction", r"improvement expenditure"),
     "marketing_expenses": Topic(r"deduction", r"marketing and communication"),
+    # qualifying payments; giving an asset away is a disposal (s.38), not a qualifying payment
+    "charity_donation": Topic(r"qualifying payment|donation", r"charitable institution",
+                              r"transfer of assets"),
+    "government_donation": Topic(r"qualifying payment|donation", r"government",
+                                 r"transfer of assets"),
 }  # fmt: skip
 # an APIT-only employee files no return: the APIT credit item that is not about withholding
 TOPICS["employment_withholding_credit"] = Topic(

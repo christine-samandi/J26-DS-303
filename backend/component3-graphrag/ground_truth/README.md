@@ -9,6 +9,7 @@ reproduce.
 | `personal_relief_versions.csv` | Personal relief, individuals (Fifth Schedule para 2(a)) | V1–V4 |
 | `individual_tax_bands.csv` | Progressive income tax rates, individuals (First Schedule para 1) | B1–B4 |
 | `relief_versions.csv` | The other Fifth Schedule para 2 reliefs (2(b)–(g)) | one each |
+| `qualifying_payment_versions.csv` | Qualifying payments an individual can deduct (Fifth Schedule para 1(a), (b), (d), (f); s.52(4)) | V1–V2 |
 | `provision_versions.csv` | Credit for PAYE/APIT (s.83, 83A, 89) and tax deducted from rent (s.84, 84A, First Schedule para 10); business deductions (s.10, 11, 14, 15A, 16, 19); capital allowance rate per asset class (Fourth Schedule para 2(3)) | V1–V3 each |
 | `notice_links.csv` | Which IRD notice item explains which rule version (guidance, not law) | 21 links |
 
@@ -30,7 +31,8 @@ source document (same IDs as `data_collection/corpus_sources.json`) and provisio
 
 ## Verification
 
-All rows except `provision_versions.csv` and `notice_links.csv` are verified against the official Act PDFs
+All rows except `provision_versions.csv`, `qualifying_payment_versions.csv` and
+`notice_links.csv` are verified against the official Act PDFs
 (`verified` = `yes`). The provision rows are `pending` until checked by hand against the Acts
 (each row's `notes` names the section of the amending Act to look at). B1 was checked by
 hand on 2026-10-12 against the First Schedule, paragraph 1(1) of the 2017 Act (PDF page 212,
@@ -50,7 +52,9 @@ not personal relief (para 2).
 including the first and last day of each) and 6 questions the system must refuse. Columns:
 `qid, question, as_of_date, expected_rule_key` (`none` = should refuse), `why`. The expected
 version is looked up from the version tables above by date, so the questions never state an
-answer. This is the **development set** (used while building retrieval).
+answer. This is the **development set** (used while building retrieval). Later rows add questions for each rule added since PP1
+(qualifying payments: D01–D06, with N13–N14 to refuse: a 2020 question about a payment that
+starts in 2021, and a church offering, which is not a qualifying payment).
 
 `stress_questions.csv`: 12 plain-language questions and 4 to refuse, worded the way a user
 would ask ("How much can I earn without paying any tax?", "My father is 65 and earns FD

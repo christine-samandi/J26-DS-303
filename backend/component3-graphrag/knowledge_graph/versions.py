@@ -45,6 +45,8 @@ from knowledge_graph.provisions import (
 from knowledge_graph.provisions import (
     summary as provision_summary,
 )
+from knowledge_graph.qualifying_payments import SPECS as QUALIFYING_PAYMENTS
+from knowledge_graph.qualifying_payments import readings as qualifying_payment_readings
 from knowledge_graph.reliefs import RELIEFS, ReliefStatements, relief_readings
 
 
@@ -100,6 +102,16 @@ RULES |= {
         ("resident_individual", "non_resident_individual"), ("business", "investment"),
         "", "s.16 and the Fourth Schedule, paragraph 2(3) (straight-line)")
     for cls, title in CLASS_TITLES.items()
+}  # fmt: skip
+
+# qualifying payments (Fifth Schedule para 1, s.52(1)), read by knowledge_graph.qualifying_payments
+RULES |= {
+    key: RuleSpec(
+        key, "deduction", spec.title, f"RULE-{key.upper()}",
+        f"Fifth Schedule, paragraph {spec.item}",
+        ("resident_individual", "non_resident_individual"),
+        conditions="s.52(1): deducted in arriving at taxable income")
+    for key, spec in QUALIFYING_PAYMENTS.items()
 }  # fmt: skip
 
 Band = tuple[int, int | None, float]  # (lower, upper or None, rate %)
@@ -447,6 +459,34 @@ def build_versions(chunks: list[Chunk]) -> dict[str, list[Version]]:
         out[key] = provision_versions(key, readings, order, start, extra)
     for a in asset_classes(chunks, certified):
         out[allowance_key(a.cls)] = [allowance_version(a, start)]
+    section_52 = [c.chunk_id for c in chunks
+                  if c.document_id == "DOC-IRA-2017" and c.section == "52"][:1]  # fmt: skip
+    for key, qp in qualifying_payment_readings(chunks).items():
+        out[key] = qualifying_payment_versions(key, qp, start, section_52)
+    return out
+
+
+def qualifying_payment_versions(key: str, readings: list, start_of_law: date,
+                                basis: list[str]) -> list[Version]:  # fmt: skip
+    """One version per Act that changed the payment; each ends the day before the next."""
+    out = []
+    for i, r in enumerate(readings):
+        begin = max(r.start or start_of_law, start_of_law)
+        nxt = readings[i + 1].start if i + 1 < len(readings) else None
+        cap = f"{r.cap:,}" if r.cap else ""
+        out.append(Version(
+            rule_id=f"{RULES[key].id_prefix}-V{r.n}", rule_key=key, version=r.n,
+            value=r.cap, valid_from=begin,
+            valid_to=nxt - timedelta(days=1) if nxt else None,
+            status="replaced" if nxt else "active",
+            source_document_id=r.reading.document_id, source_chunk_id=r.chunk.chunk_id,
+            matched_text=" ".join(r.chunk.text.split())[:400],
+            evidence_chunk_ids=list(dict.fromkeys([r.chunk.chunk_id, *basis])),
+            supersedes=f"{RULES[key].id_prefix}-V{r.n - 1}" if i else None,
+            superseded_by=f"{RULES[key].id_prefix}-V{r.n + 1}" if nxt else None,
+            value_kind="cap" if r.cap else "condition",
+            summary=r.reading.summary.format(cap=cap), provision_ref=r.reading.provision,
+        ))  # fmt: skip
     return out
 
 
@@ -522,11 +562,11 @@ def _gold(ground_truth_dir: Path) -> dict[str, list[dict]]:
         upper = int(r["upper_lkr"]) if r["upper_lkr"] else None
         v["value"].append([int(r["lower_lkr"]), upper, float(r["rate_percent"])])
     gold = {"personal_relief": relief, "individual_income_tax_slabs": list(slabs.values())}
-    extra = (
-        rows("relief_versions.csv") if (ground_truth_dir / "relief_versions.csv").exists() else []
-    )
-    for r in extra:  # the other Fifth Schedule para 2 reliefs
-        value = float(r["value"]) if r["value_kind"] == "rate" else int(r["value"])
+    extra = [r for name in ("relief_versions.csv", "qualifying_payment_versions.csv")
+             if (ground_truth_dir / name).exists() for r in rows(name)]  # fmt: skip
+    for r in extra:  # the other Fifth Schedule reliefs (para 2) and qualifying payments (para 1)
+        value = (None if not r["value"] else float(r["value"]) if r["value_kind"] == "rate"
+                 else int(r["value"]))  # fmt: skip
         gold.setdefault(r["rule_key"], []).append(
             {"value": value, "valid_from": r["valid_from"], "valid_to": r["valid_to"] or None,
              "source": r["source_document_id"], "status": r["status"]}
