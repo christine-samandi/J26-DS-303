@@ -268,3 +268,30 @@ def test_working_for_a_company_is_still_a_question_about_an_individual(data):
 def test_a_relief_is_returned_only_when_the_question_asks_about_one(data):
     out = _ask(data, "What is the tax on lottery winnings?")
     assert not any(r.rule_type == "relief" for r in out.results)
+
+
+def test_a_non_resident_citizen_gets_only_the_personal_relief(data):
+    # s.52(2): para 2 reliefs are for residents; s.52(3): a non-resident citizen gets 2(a) only
+    out = _ask(data, "What reliefs can I claim?", taxpayer_category="non_resident_individual")
+    assert [r.rule_key for r in out.results] == ["personal_relief"]
+    assert "s.52(3)" in out.results[0].text
+    assert _ask(data, "rent relief", taxpayer_category="non_resident_individual").results == []
+    assert _ask(data, "rent relief", taxpayer_category="resident_individual").results
+
+
+@pytest.mark.parametrize("question", [
+    "I am a Sri Lankan working in Dubai. How much personal relief do I get?",
+    "I'm a non-resident Sri Lankan citizen. What is my personal relief?",
+])  # fmt: skip
+def test_the_question_can_say_the_person_lives_abroad(data, question):
+    (r,) = _ask(data, question).results
+    assert r.rule_key == "personal_relief" and r.applies_to.taxpayer_categories == [
+        "non_resident_individual", "resident_individual"]  # fmt: skip
+
+
+def test_a_non_resident_foreigner_gets_no_personal_relief(data):
+    out = _ask(data, "I am a foreigner living abroad with rent from Sri Lanka. Personal relief?")
+    assert out.results == []
+    # a foreigner who is resident is a resident: s.52(2) does not ask for citizenship
+    (r,) = _ask(data, "I am a foreigner. What is my personal relief?").results
+    assert r.rule_key == "personal_relief"

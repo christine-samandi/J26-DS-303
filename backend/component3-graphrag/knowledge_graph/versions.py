@@ -67,10 +67,14 @@ RULES = {
     "personal_relief": RuleSpec(
         "personal_relief",
         "relief",
-        "Personal relief for resident individuals",
+        "Personal relief for individuals",
         "RULE-PERSONAL_RELIEF",
         "Fifth Schedule, paragraph 2(a)",
-        ("resident_individual",),  # s.52(2): "individual who is resident in Sri Lanka"
+        # s.52(2): "an individual who is resident in Sri Lanka" gets every para 2 relief;
+        # s.52(3): one "not resident ... but is a citizen of Sri Lanka" gets this one only
+        ("resident_individual", "non_resident_individual"),
+        conditions="a resident individual (s.52(2)), or a non-resident individual who is a "
+        "citizen of Sri Lanka (s.52(3))",
     ),
     "individual_income_tax_slabs": RuleSpec(
         "individual_income_tax_slabs",
@@ -448,6 +452,10 @@ def build_versions(chunks: list[Chunk]) -> dict[str, list[Version]]:
     out = {key: build_timeline(readers[key](chunks), RULES[key], order, start) for key in readers}
     for v in out["individual_income_tax_slabs"]:
         v.value_kind = "bands"
+    who = [c.chunk_id for c in chunks if c.document_id == "DOC-IRA-2017" and c.section == "52"
+           and c.subsection in ("2", "3")]  # fmt: skip
+    for v in out["personal_relief"]:  # who may deduct it: residents, and non-resident citizens
+        v.evidence_chunk_ids = list(dict.fromkeys([*v.evidence_chunk_ids, *who]))
     certified = _certified_dates()
     for key, rs in relief_readings(chunks, order, certified).items():
         out[key] = relief_versions(rs, order, start)

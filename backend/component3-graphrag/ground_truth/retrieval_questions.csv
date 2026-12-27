@@ -69,3 +69,7 @@ D05,I helped set up a shop for a woman from a Samurdhi family. Can I deduct that
 D06,Can I deduct money I spent producing a film in 2024?,2024-06-01,film_cinema_expenditure,film production (from 2021)
 N13,I helped set up a shop for a woman from a Samurdhi family in 2020. Can I deduct it?,2020-06-01,none,1(d) starts 2021-04-01: must not answer
 N14,Is my monthly church offering tax deductible?,2025-06-01,none,not a qualifying payment (no keyword): must not answer
+X01,I am a Sri Lankan working in Dubai. How much personal relief do I get?,2025-08-01,personal_relief,s.52(3): a non-resident citizen gets the personal relief (V4)
+X02,I'm a non-resident Sri Lankan citizen. What was my personal relief in 2021?,2021-06-01,personal_relief,s.52(3) in an earlier version's period (V2)
+N15,I am a foreigner living abroad. Is there a personal relief for me?,2025-08-01,none,s.52(3) needs citizenship: a non-resident foreigner gets no relief
+N16,I live abroad and rent out my house in Colombo. Can I claim rent relief for 2021?,2021-06-01,none,s.52(2): rent relief (para 2(c)) is for residents only

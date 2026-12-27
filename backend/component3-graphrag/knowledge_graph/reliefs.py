@@ -68,7 +68,7 @@ RELIEFS = {
             "RULE-EMPLOYMENT_RELIEF",
             "the individual's income from employment for the year",
             "an individual with income from employment",
-            ("resident_individual", "non_resident_individual"),
+            ("resident_individual",),  # s.52(2): para 2 reliefs are for residents
             ("employment",),
             ("employment relief",),
         ),
@@ -80,7 +80,7 @@ RELIEFS = {
             "the total rental income from an investment asset for the year",
             "an individual with rental income from an investment asset, who does not also claim "
             "the actual repair, maintenance and depreciation costs",
-            ("resident_individual", "non_resident_individual"),
+            ("resident_individual",),  # s.52(2): para 2 reliefs are for residents
             ("investment",),
             (
                 "rent relief",

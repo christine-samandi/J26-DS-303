@@ -54,7 +54,9 @@ including the first and last day of each) and 6 questions the system must refuse
 version is looked up from the version tables above by date, so the questions never state an
 answer. This is the **development set** (used while building retrieval). Later rows add questions for each rule added since PP1
 (qualifying payments: D01–D06, with N13–N14 to refuse: a 2020 question about a payment that
-starts in 2021, and a church offering, which is not a qualifying payment).
+starts in 2021, and a church offering, which is not a qualifying payment). Non-residents (s.52(2) and (3)): X01–X02 a non-resident
+citizen gets the personal relief; N15 a non-resident foreigner gets none, N16 a non-resident
+gets no rent relief.
 
 `stress_questions.csv`: 12 plain-language questions and 4 to refuse, worded the way a user
 would ask ("How much can I earn without paying any tax?", "My father is 65 and earns FD

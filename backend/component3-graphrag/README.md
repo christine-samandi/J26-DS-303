@@ -179,6 +179,17 @@ are written by hand (`RELIEFS`); values and dates come from the Acts.
 | Expenditure relief (health, education, housing loan, pension, shares) | 2(f) | up to Rs. 1,200,000 | 2020-01-01 .. 2022-12-31 (withdrawn) |
 | Solar panel relief | 2(g) | up to Rs. 600,000 | 2021-04-01 .. now |
 
+**Who may deduct the reliefs (s.52).** Every paragraph 2 relief is for an individual resident
+in Sri Lanka (s.52(2)). A non-resident individual who is a citizen of Sri Lanka gets the
+personal relief (2(a)) only (s.52(3)); a non-resident who is not a citizen gets none. So
+`personal_relief` applies to `resident_individual` and `non_resident_individual`, its text states
+the citizenship condition and its evidence includes s.52(2) and s.52(3); every other relief
+applies to `resident_individual` only. The contract has no citizenship field: with
+`taxpayer_category: "non_resident_individual"` (or a question that says the person lives or works
+abroad, e.g. "I work in Dubai") only the personal relief is returned, with the condition; a
+question that says the person is not a citizen ("foreigner", "Indian national") gets no
+personal relief when non-resident. A resident foreigner is a resident and gets every relief.
+
 **Provision rules** (`knowledge_graph/provisions.py`). Rules stated by sections of the Act
 rather than by the reliefs list: a credit for tax deducted at source, tax a payer must
 withhold, and what a business may (or may not) deduct. Each rule names the provisions that state it, one per version; the engine collects

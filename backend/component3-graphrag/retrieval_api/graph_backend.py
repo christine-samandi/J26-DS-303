@@ -468,7 +468,9 @@ def _text(v: dict) -> str:
                 "assessment is taxed at: " + "; ".join(parts) + ".")  # fmt: skip
     if v["rule_key"] == "personal_relief":
         return (f"A resident individual is entitled to a personal relief of Rs. {v['amount']:,} "
-                "for each year of assessment.")  # fmt: skip
+                "for each year of assessment. A non-resident individual is entitled to it only "
+                "if a citizen of Sri Lanka (s.52(3)); a non-resident gets no other "
+                "relief.")  # fmt: skip
     rule = v["rule"]
     who = f" Who can claim: {rule['conditions']}." if rule.get("conditions") else ""
     if _kind(v) == "cap":
@@ -582,10 +584,38 @@ def _result(v: dict, match: Match, day: date,
 # --- the request --------------------------------------------------------------------------
 
 
-def _applies(v: dict, req: RetrievalRequest) -> bool:
+# who the question is about, when the request does not say (s.52(2) and (3))
+ABROAD = re.compile(r"\bnon[- ]?resident\b|\bnot (?:a )?resident\b|\b(?:live|living|lives|"
+                    r"work|working|works|settled|based)\s+(?:abroad|overseas|outside sri lanka)"
+                    r"|\b(?:live|living|lives|work|working|works)\s+in\s+(?:dubai|qatar|the uae"
+                    r"|australia|canada|the uk|england|italy|japan|korea|the us|america)\b",
+                    )  # fmt: skip
+EITHER = re.compile(r"\bresident or non[- ]?resident\b|\bnon[- ]?resident or resident\b")
+NOT_CITIZEN = re.compile(r"\bforeigner\b|\bforeign (?:national|citizen)\b|\bnon[- ]citizen\b"
+                         r"|\bnot (?:a )?(?:sri lankan )?citizen\b|\bnot sri lankan\b"
+                         r"|\b(?:indian|british|chinese|american|australian|german) "
+                         r"(?:citizen|national)\b")  # fmt: skip
+
+
+def taxpayer_category(req: RetrievalRequest) -> str | None:
+    """The request's category, or a non-resident the question describes ("I work in Dubai")."""
     if req.taxpayer_category and req.taxpayer_category != "any":
-        if v["categories"] and req.taxpayer_category not in v["categories"]:
+        return req.taxpayer_category
+    text = (req.query_text or "").lower()
+    return "non_resident_individual" if ABROAD.search(text) and not EITHER.search(text) else None
+
+
+def not_a_citizen(req: RetrievalRequest) -> bool:
+    return bool(NOT_CITIZEN.search((req.query_text or "").lower()))
+
+
+def _applies(v: dict, req: RetrievalRequest) -> bool:
+    category = taxpayer_category(req)
+    if category:
+        if v["categories"] and category not in v["categories"]:
             return False
+        if category == "non_resident_individual" and v["rule_key"] == "personal_relief":
+            return not not_a_citizen(req)  # s.52(3): a non-resident must be a citizen
     if req.income_types and not set(req.income_types) & set(v["income_types"]):
         return False
     return True

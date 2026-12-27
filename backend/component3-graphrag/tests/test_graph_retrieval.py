@@ -107,8 +107,11 @@ def test_rule_ids_and_rule_types_without_text(data):
 
 
 def test_taxpayer_category_filter(data):
-    out = _ask(data, "personal relief", taxpayer_category="non_resident_individual")
+    out = _ask(data, "personal relief", taxpayer_category="senior_citizen")
     assert out.results == []
+    # s.52(3): a non-resident who is a citizen of Sri Lanka also gets the personal relief
+    (r,) = _ask(data, "personal relief", taxpayer_category="non_resident_individual").results
+    assert r.rule_key == "personal_relief" and "citizen of Sri Lanka" in r.text
 
 
 def test_lexical_coverage_ignores_unknown_words():
