@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "method": "isotonic (PAV) + prior smoothing",
+  "fitted_on": "tesseract/pre, split=dev",
+  "n_fields": 39,
+  "prior_strength": 5.0,
+  "points": [
+    [
+      0.5048,
+      0.6557
+    ],
+    [
+      0.8272,
+      0.816
+    ],
+    [
+      0.9691,
+      0.9923
+    ]
+  ],
+  "notes": {}
+}
