@@ -121,6 +121,8 @@ def check_values(versions: dict) -> list[str]:
         for v in vs:
             if v.value_kind in {"amount", "cap"} and not 0 < v.value < MAX_LKR:
                 bad.append(f"{v.rule_id}: amount {v.value}")
+            elif v.value_kind == "withholding" and v.value is not None and not 0 <= v.value <= 100:
+                bad.append(f"{v.rule_id}: withholding rate {v.value}%")
             elif v.value_kind == "rate" and not 0 < v.value <= 100:
                 bad.append(f"{v.rule_id}: rate {v.value}%")
             elif v.value_kind == "bands":
